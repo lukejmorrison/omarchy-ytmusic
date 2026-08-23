@@ -307,6 +307,18 @@ BarWidget {
     miniSearchField.selectAll()
   }
 
+  function noteMiniSearch(value) {
+    var text = String(value || "")
+    if (text === miniSearchText) return
+    miniSearchText = text
+    if (String(text).trim() === "") {
+      miniSearchDebounce.stop()
+      if (ytmusic) ytmusic.clearSearch()
+      return
+    }
+    miniSearchDebounce.restart()
+  }
+
   function runMiniSearch() {
     miniSearchDebounce.stop()
     if (ytmusic) ytmusic.search(miniSearchText)
@@ -449,7 +461,8 @@ BarWidget {
 
   Timer {
     id: miniSearchDebounce
-    interval: 280
+    interval: 200
+    repeat: false
     onTriggered: root.runMiniSearch()
   }
   Component.onCompleted: syncSettings()
@@ -812,11 +825,10 @@ BarWidget {
             foreground: root.foreground
             placeholderText: "Search songs to queue"
             text: root.miniSearchText
-            onTextEdited: {
-              root.miniSearchText = text
-              root.miniSearchDebounce.restart()
-            }
+            onTextEdited: root.noteMiniSearch(text)
+            onTextChanged: root.noteMiniSearch(text)
             onAccepted: root.runMiniSearch()
+            onEditingFinished: if (String(text || "").trim() !== "") root.runMiniSearch()
             onActiveFocusChanged: if (activeFocus) root.setMiniCursor("search")
           }
 
@@ -834,8 +846,10 @@ BarWidget {
             loading: root.ytmusic && root.ytmusic.searchLoading
             emptyMessage: root.ytmusic && root.ytmusic.searchLoading
               ? "Searching…"
-              : (String(root.miniSearchText || "").trim() === ""
-                ? "" : "No matching songs.")
+              : (root.ytmusic && root.ytmusic.lastError !== ""
+                ? root.ytmusic.lastError
+                : (String(root.miniSearchText || "").trim() === ""
+                  ? "" : "No matching songs."))
             onActivated: function(item, items) {
               if (root.ytmusic) root.ytmusic.playItem(item, items)
             }

@@ -530,17 +530,39 @@ Item {
     var term = String(query || "").trim()
     searchQuery = term
     if (!term) {
+      searchLoading = false
       searchResults = []
       searchSections = []
       return
     }
     searchLoading = true
     rememberSearch(term)
-    command("search", { query: term }, "", function(ok, result) {
-      root.searchLoading = false
-      if (!ok || !result) return
-      root.searchResults = result.items || []
-      root.searchSections = result.sections || []
+    // Do not go through command(): that applies the catalog payload as
+    // playback state. Songs-only keeps the response small enough for QML.
+    ensureBackend(function(ok) {
+      if (!ok || !backendClient.ready) {
+        root.searchLoading = false
+        root.fail(root.lastError || "YouTube Music is not ready")
+        return
+      }
+      backendClient.sendCommand("search", {
+        query: term,
+        filter: "songs",
+        limit: 16
+      }, function(succeeded, result, error) {
+        if (term !== root.searchQuery) return
+        root.searchLoading = false
+        if (!succeeded) {
+          root.searchResults = []
+          root.searchSections = []
+          root.fail(error)
+          return
+        }
+        var items = result && result.items ? result.items : []
+        root.searchResults = items
+        root.searchSections = result && result.sections ? result.sections : []
+        root.succeed(items.length ? (items.length + " songs") : "No matching songs")
+      })
     })
   }
 
