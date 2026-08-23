@@ -14,6 +14,18 @@ there is no public YouTube Music desktop API.
 
 ## Install
 
+Published at
+https://github.com/lukejmorrison/omarchy/tree/wizwam/plugins/ytmusic
+
+This folder is not a git root, so `omarchy plugin add` cannot clone it
+directly. From a checkout of `lukejmorrison/omarchy`:
+
+```bash
+./plugins/ytmusic/scripts/install-local.sh --section right
+```
+
+On this machine:
+
 ```bash
 /home/luke/dev/Omarchy/startup/setup-wizwam-ytmusic-plugin.sh
 ```
