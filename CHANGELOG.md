@@ -3,7 +3,8 @@
 ## Unreleased
 
 - Wizwam fork: plugin id `wizwam.ytmusic`. Super+Shift+M toggles the full player
-  instead of launching Spotify. Default bar section is left.
+  instead of launching Spotify. The bar chip sits in the center and shows the
+  current title (not a 21px logo jammed into the workspaces).
 - Force yt-dlp `android` player client so local streams do not 403. Combined
   with the cold-cache resolve budget below.
 

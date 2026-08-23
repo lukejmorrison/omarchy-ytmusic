@@ -2,7 +2,7 @@
 set -euo pipefail
 
 source_root=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
-section=left
+section=center
 plugin_id=wizwam.ytmusic
 
 usage() {
@@ -74,7 +74,9 @@ done
   exit 1
 }
 
-if [[ $section == left ]]; then
+if [[ $section == center ]]; then
+  omarchy plugin enable "$plugin_id" --section center --before omarchy.clock
+elif [[ $section == left ]]; then
   omarchy plugin enable "$plugin_id" --section left --after omarchy.workspaces
 else
   omarchy plugin enable "$plugin_id" --section "$section"

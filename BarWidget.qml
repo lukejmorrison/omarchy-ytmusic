@@ -1,5 +1,4 @@
 import QtQuick
-import QtQuick.Effects
 import Quickshell
 import Quickshell.Io
 import qs.Commons
@@ -28,6 +27,20 @@ BarWidget {
   property real volumeBeforeMute: 0.5
   readonly property bool opened: popupOpen
   readonly property url iconSource: Qt.resolvedUrl("assets/ytmusic.svg")
+  readonly property int barTitleMaxChars: 28
+  readonly property string barGlyph: {
+    if (root.ytmusic && root.ytmusic.hasMedia)
+      return root.ytmusic.playing ? "󰏤" : "󰐊"
+    return "󰝚"
+  }
+  readonly property string barText: {
+    var title = root.ytmusic && root.ytmusic.title ? String(root.ytmusic.title) : ""
+    if (title.length > root.barTitleMaxChars)
+      title = title.slice(0, root.barTitleMaxChars - 1) + "…"
+    if (title)
+      return root.barGlyph + "  " + title
+    return root.barGlyph + "  YouTube Music"
+  }
   readonly property var miniShortcutRows: [
     { keys: "Tab / arrows / HJKL", action: "Select a control" },
     { keys: "Enter", action: "Activate selected button" },
@@ -384,8 +397,10 @@ BarWidget {
     id: button
     anchors.fill: parent
     bar: root.bar
-    labelVisible: false
+    text: root.vertical ? root.barGlyph : root.barText
+    labelVisible: true
     hasVisualContent: true
+    keepSpace: true
     fontSize: Style.font.body
     active: root.ytmusic && root.ytmusic.playing
     activeColor: button.foreground
@@ -393,67 +408,9 @@ BarWidget {
       ? root.ytmusic.title + (root.ytmusic.artist ? " — " + root.ytmusic.artist : "")
       : (root.ytmusic && !root.ytmusic.accountConnected
         ? "Set up YouTube Music" : "YouTube Music")
-    fixedWidth: root.vertical ? root.barSize : Style.bar.statusSlot
+    fixedWidth: root.vertical ? root.barSize : -1
     fixedHeight: root.vertical ? Style.bar.statusSlot : -1
     clip: true
-
-    Row {
-      id: barContent
-      anchors.centerIn: parent
-      spacing: Style.space(6)
-      visible: !root.vertical
-      enabled: false
-
-      Item {
-        id: barGlyph
-        width: Style.bar.iconCanvas
-        height: Style.bar.iconCanvas
-        anchors.verticalCenter: parent.verticalCenter
-
-        Image {
-          id: barIcon
-          anchors.centerIn: parent
-          width: Style.bar.iconFont
-          height: Style.bar.iconFont
-          source: root.iconSource
-          sourceSize.width: Style.bar.iconFont * 2
-          sourceSize.height: Style.bar.iconFont * 2
-          fillMode: Image.PreserveAspectFit
-          visible: false
-          layer.enabled: true
-        }
-
-        MultiEffect {
-          anchors.fill: barIcon
-          source: barIcon
-          colorization: 1.0
-          colorizationColor: button.foreground
-        }
-      }
-    }
-
-    Item {
-      visible: button.vertical
-      anchors.centerIn: parent
-      width: Style.bar.iconCanvas
-      height: Style.bar.iconCanvas
-
-      Image {
-        id: verticalIcon
-        anchors.centerIn: parent
-        width: Style.bar.iconFont
-        height: Style.bar.iconFont
-        source: root.iconSource
-        visible: false
-        layer.enabled: true
-      }
-      MultiEffect {
-        anchors.fill: verticalIcon
-        source: verticalIcon
-        colorization: 1.0
-        colorizationColor: button.foreground
-      }
-    }
 
     onPressed: function(mouseButton) {
       if (mouseButton === Qt.MiddleButton) {
