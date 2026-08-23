@@ -14,6 +14,15 @@ while a track plays.
 Audio plays locally through **mpv** and **yt-dlp**. This is unofficial:
 there is no public YouTube Music desktop API.
 
+## Feedback
+
+GitHub Discussions is on for this repo:
+
+https://github.com/lukejmorrison/omarchy/discussions
+
+- [Welcome](https://github.com/lukejmorrison/omarchy/discussions/1)
+- [YouTube Music: what next?](https://github.com/lukejmorrison/omarchy/discussions/2)
+
 ## Install
 
 Published at
