@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+## 1.2.1
+
+- Mini player: search songs and add them to the play queue (`/` or Ctrl+K).
+  Click a result to play it now, or the queue button to play it next.
+
+## 1.2.0
+
 - Wizwam fork: plugin id `wizwam.ytmusic`. Super+Shift+M toggles the full player
   instead of launching Spotify. The bar chip sits on the right, before the
   tray, and shows the current title.

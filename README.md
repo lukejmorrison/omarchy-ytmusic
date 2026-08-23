@@ -53,6 +53,7 @@ session. Cookies land in `~/.config/omarchy-ytmusic/browser.json` (mode 600).
 | --- | --- |
 | Super+Shift+M | Toggle the full player (was: Spotify) |
 | Super+Shift+Alt+M | Unchanged: Music TUI (`cliamp`) |
+| Mini player `/` or Ctrl+K | Search; queue button adds the song, click plays it |
 | Left-click bar icon | Mini player |
 | Middle-click | Play / pause |
 | Right-click | Next track |

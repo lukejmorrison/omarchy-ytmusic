@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "wizwam.ytmusic",
   "name": "YouTube Music",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "author": "Wizwam",
   "license": "MIT",
   "description": "YouTube Music in Quickshell—not Chromium. Wizwam fork of rlimberger/omarchy-ytmusic. Search, library, playlists, and a mini player, with local mpv playback.",

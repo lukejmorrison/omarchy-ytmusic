@@ -25,6 +25,7 @@ BarWidget {
   property bool miniCursorActive: false
   property string miniCursor: "play"
   property real volumeBeforeMute: 0.5
+  property string miniSearchText: ""
   readonly property bool opened: popupOpen
   readonly property url iconSource: Qt.resolvedUrl("assets/ytmusic.svg")
   readonly property int barTitleMaxChars: 28
@@ -53,6 +54,7 @@ BarWidget {
     { keys: "Ctrl+S / Ctrl+R", action: "Shuffle / repeat" },
     { keys: "Ctrl+Shift+L", action: "Open lyrics" },
     { keys: "O", action: "Open full player" },
+    { keys: "/  or  Ctrl+K", action: "Search and queue a song" },
     { keys: "Ctrl+/", action: "Toggle this reference" },
     { keys: "Scroll the bar icon", action: "Previous or next track" },
     { keys: "Middle-click the bar icon", action: "Play or pause" },
@@ -62,9 +64,7 @@ BarWidget {
     if (lyricsInstallPromptVisible) return ["prompt-cancel", "prompt-confirm"]
     if (miniShortcutHelpVisible) return ["help-close"]
     if (ytmusic && !ytmusic.accountConnected) {
-      var setupActions = ["setup"]
-      setupActions.push("open")
-      return setupActions
+      return ["setup", "search", "open"]
     }
     var actions = []
     if (ytmusic && ytmusic.currentArtistContextAvailable) actions.push("artist")
@@ -77,9 +77,21 @@ BarWidget {
     if (ytmusic && ytmusic.lyricsAvailable) actions.push("lyrics")
     if (ytmusic && ytmusic.hasPlayer && ytmusic.volumeSupported)
       actions.push("volume")
+    actions.push("search")
     actions.push("open")
     return actions
   }
+
+  readonly property var miniSearchTracks: {
+    var items = ytmusic ? (ytmusic.searchResults || []) : []
+    var tracks = []
+    for (var i = 0; i < items.length; i++) {
+      if (items[i] && items[i].type === "track") tracks.push(items[i])
+    }
+    return tracks
+  }
+  readonly property bool miniSearchOpen: String(miniSearchText || "").trim() !== ""
+    || (ytmusic && (ytmusic.searchLoading || miniSearchTracks.length > 0))
 
   function open() { popupOpen = true }
   function close() {
@@ -284,7 +296,30 @@ BarWidget {
     else if (action === "setup") {
       if (ytmusic) ytmusic.login()
       openFullPanel({ tab: "login" })
-    } else if (action === "open") openFullPanel()
+    } else if (action === "search") focusMiniSearch()
+    else if (action === "open") openFullPanel()
+  }
+
+  function focusMiniSearch() {
+    if (lyricsInstallPromptVisible || miniShortcutHelpVisible) return
+    popupOpen = true
+    miniSearchField.forceActiveFocus()
+    miniSearchField.selectAll()
+  }
+
+  function runMiniSearch() {
+    miniSearchDebounce.stop()
+    if (ytmusic) ytmusic.search(miniSearchText)
+  }
+
+  function clearMiniSearch() {
+    miniSearchText = ""
+    if (miniSearchField.text !== "") miniSearchField.text = ""
+    if (ytmusic) ytmusic.clearSearch()
+  }
+
+  function queueMiniSearchItem(item) {
+    if (ytmusic) ytmusic.queueItem(item)
   }
 
   function handleMiniKey(event) {
@@ -317,6 +352,26 @@ BarWidget {
         if (!event.isAutoRepeat) toggleMiniShortcutHelp()
         event.accepted = true
       }
+      return
+    }
+
+    if (miniSearchField.activeFocus) {
+      if (event.key === Qt.Key_Escape) {
+        if (String(miniSearchText || "").trim() !== "") clearMiniSearch()
+        else miniKeyCatcher.forceActiveFocus()
+        event.accepted = true
+      } else if (event.key === Qt.Key_Down) {
+        miniKeyCatcher.forceActiveFocus()
+        setMiniCursor("search")
+        event.accepted = true
+      }
+      return
+    }
+
+    if ((plain && event.key === Qt.Key_Slash)
+        || (ctrl && !shift && event.key === Qt.Key_K)) {
+      if (!event.isAutoRepeat) focusMiniSearch()
+      event.accepted = true
       return
     }
 
@@ -389,6 +444,13 @@ BarWidget {
       if (ytmusic) ytmusic.cancelLyricsPlugin(lyricsRequestKey)
       lyricsInstallPromptVisible = false
     }
+    if (!popupOpen) clearMiniSearch()
+  }
+
+  Timer {
+    id: miniSearchDebounce
+    interval: 280
+    onTriggered: root.runMiniSearch()
   }
   Component.onCompleted: syncSettings()
   Component.onDestruction: if (ytmusic) ytmusic.setUiVisible(surfaceKey, false)
@@ -433,7 +495,7 @@ BarWidget {
     owner: root
     open: root.popupOpen
     focusTarget: miniKeyCatcher
-    contentWidth: fittedContentWidth(Style.space(340))
+    contentWidth: fittedContentWidth(Style.space(360))
     contentHeight: fittedContentHeight(root.miniShortcutHelpVisible
       ? miniShortcutHelp.implicitHeight : contentColumn.implicitHeight)
 
@@ -736,6 +798,52 @@ BarWidget {
         PanelSeparator {
           foreground: root.foreground
           visible: !root.lyricsInstallPromptVisible
+        }
+
+        Column {
+          width: parent.width
+          spacing: Style.space(6)
+          visible: !root.lyricsInstallPromptVisible
+
+          TextField {
+            id: miniSearchField
+            width: parent.width
+            height: Style.space(36)
+            foreground: root.foreground
+            placeholderText: "Search songs to queue"
+            text: root.miniSearchText
+            onTextEdited: {
+              root.miniSearchText = text
+              root.miniSearchDebounce.restart()
+            }
+            onAccepted: root.runMiniSearch()
+            onActiveFocusChanged: if (activeFocus) root.setMiniCursor("search")
+          }
+
+          MediaCollection {
+            width: parent.width
+            height: root.miniSearchOpen ? Style.space(176) : 0
+            visible: height > 0
+            service: root.ytmusic
+            sourceItems: root.miniSearchTracks
+            showFilter: false
+            showSort: false
+            showPlaylist: false
+            showSave: false
+            showQueue: true
+            loading: root.ytmusic && root.ytmusic.searchLoading
+            emptyMessage: root.ytmusic && root.ytmusic.searchLoading
+              ? "Searching…"
+              : (String(root.miniSearchText || "").trim() === ""
+                ? "" : "No matching songs.")
+            onActivated: function(item, items) {
+              if (root.ytmusic) root.ytmusic.playItem(item, items)
+            }
+            onQueued: function(item) { root.queueMiniSearchItem(item) }
+            onOpened: function(item) {
+              if (root.ytmusic) root.ytmusic.playItem(item)
+            }
+          }
         }
 
         Row {
