@@ -6,8 +6,9 @@ with plugin id `wizwam.ytmusic`. Super+Shift+M toggles the full player
 instead of launching Spotify.
 
 Search, library, playlists, and a mini player live in the Omarchy shell.
-The bar chip sits in the **center** of the Quattro shell bar (this machine
-no longer runs Waybar) and shows the current title while a track plays.
+The bar chip sits on the **right** of the Quattro shell bar (this machine
+no longer runs Waybar), before the system tray, and shows the current title
+while a track plays.
 Audio plays locally through **mpv** and **yt-dlp**. This is unofficial:
 there is no public YouTube Music desktop API.
 

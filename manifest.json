@@ -29,7 +29,7 @@
       "player"
     ],
     "allowMultiple": false,
-    "defaultSection": "center",
+    "defaultSection": "right",
     "defaults": {
       "idleShutdownMinutes": 15,
       "showMiniPlayer": "On",
