@@ -16,14 +16,14 @@ Item {
   property var pluginRegistry: null
 
   readonly property string pluginId: manifest && manifest.id
-    ? String(manifest.id) : "quickshell.ytmusic"
+    ? String(manifest.id) : "wizwam.ytmusic"
   readonly property string pluginDir: manifest && manifest.__sourceDir
     ? String(manifest.__sourceDir) : ""
 
   readonly property var defaultSettingValues: ({
     idleShutdownMinutes: 15,
     showMiniPlayer: "On",
-    shortcutPlayer: "Omarchy Music app",
+    shortcutPlayer: "Full player",
     audioQuality: "320 kbps",
     searchHistory: "[]",
     sessionState: "{}"

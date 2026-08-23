@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Wizwam fork: plugin id `wizwam.ytmusic`. Super+Shift+M toggles the full player
+  instead of launching Spotify. Default bar section is left.
+- Force yt-dlp `android` player client so local streams do not 403. Combined
+  with the cold-cache resolve budget below.
+
 - Fix the first play after an install reporting "Playback failed". yt-dlp has to
   fetch and solve YouTube's player JS challenge the first time it sees a new
   player build, which does not fit the 40s resolve budget. A cold cache now gets

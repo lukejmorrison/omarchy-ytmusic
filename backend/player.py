@@ -117,7 +117,7 @@ def mpv_command_line(binary: str, ipc_path: Path, mpris: str = "") -> list[str]:
         "--clipboard-backends-clr",
         "--no-input-default-bindings",
         "--volume=80",
-        "--title=Omarchy YouTube Music",
+        "--title=YouTube Music",
         "--audio-client-name=omarchy-ytmusic",
         f"--input-ipc-server={ipc_path}",
         "--msg-level=cplayer=info,ao=info,ffmpeg=warn",

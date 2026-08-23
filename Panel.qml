@@ -39,14 +39,14 @@ Item {
 
   property string draftIdleMinutes: "15"
   property bool draftShowMiniPlayer: true
-  property string draftShortcutPlayer: "Omarchy Music app"
+  property string draftShortcutPlayer: "Full player"
   property string draftAudioQuality: "320 kbps"
   property var contextItem: null
   property var contextSourceItems: []
   property string newPlaylistName: ""
 
   readonly property string pluginId: manifest && manifest.id
-    ? String(manifest.id) : "quickshell.ytmusic"
+    ? String(manifest.id) : "wizwam.ytmusic"
   readonly property string lyricsRequestKey: "ytmusic-panel-lyrics"
   readonly property color foreground: Color.foreground
   readonly property color background: Color.background
@@ -1133,7 +1133,7 @@ Item {
   FloatingWindow {
     id: window
     visible: root.opened
-    title: "Omarchy YouTube Music"
+    title: "YouTube Music"
     color: root.background
     implicitWidth: 980
     implicitHeight: 720

@@ -2,7 +2,8 @@
 set -euo pipefail
 
 source_root=$(CDPATH= cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)
-section=right
+section=left
+plugin_id=wizwam.ytmusic
 
 usage() {
   cat <<'EOF'
@@ -46,7 +47,7 @@ omarchy plugin validate "$source_root"
 "$source_root/scripts/setup.sh"
 
 plugins_root="${XDG_CONFIG_HOME:-"$HOME/.config"}/omarchy/plugins"
-target="$plugins_root/quickshell.ytmusic"
+target="$plugins_root/$plugin_id"
 install -d -m 700 -- "$plugins_root"
 
 if [[ -L $target && $(readlink -f -- "$target") == "$source_root" ]]; then
@@ -62,16 +63,20 @@ fi
 omarchy-shell shell rescanPlugins >/dev/null || true
 discovered=0
 for (( attempt = 0; attempt < 40; attempt++ )); do
-  if omarchy plugin list --json | python3 -c 'import json,sys; data=json.load(sys.stdin); raise SystemExit(0 if any(item.get("id")=="quickshell.ytmusic" for item in data) else 1)'; then
+  if omarchy plugin list --json | python3 -c 'import json,sys; data=json.load(sys.stdin); raise SystemExit(0 if any(item.get("id")=="wizwam.ytmusic" for item in data) else 1)'; then
     discovered=1
     break
   fi
   sleep 0.05
 done
 (( discovered )) || {
-  echo "install-local.sh: Omarchy did not discover quickshell.ytmusic" >&2
+  echo "install-local.sh: Omarchy did not discover $plugin_id" >&2
   exit 1
 }
 
-omarchy plugin enable quickshell.ytmusic --section "$section"
+if [[ $section == left ]]; then
+  omarchy plugin enable "$plugin_id" --section left --after omarchy.workspaces
+else
+  omarchy plugin enable "$plugin_id" --section "$section"
+fi
 echo "Installed. Click the YouTube Music bar widget to sign in and play."

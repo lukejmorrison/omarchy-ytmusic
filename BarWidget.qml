@@ -10,10 +10,10 @@ import "Api.js" as Api
 BarWidget {
   id: root
 
-  moduleName: "quickshell.ytmusic"
+  moduleName: "wizwam.ytmusic"
 
   readonly property var ytmusic: bar && bar.shell
-    ? bar.shell.serviceFor("quickshell.ytmusic") : null
+    ? bar.shell.serviceFor(moduleName) : null
   readonly property color foreground: bar ? bar.foreground : Color.foreground
   readonly property string surfaceKey: "ytmusic-popup-" + String(root)
   readonly property string lyricsRequestKey: surfaceKey + "-lyrics"
@@ -85,7 +85,7 @@ BarWidget {
 
   function shortcutPlayer() {
     return Api.normalizedShortcutPlayer(root.setting("shortcutPlayer",
-      "Omarchy Music app"))
+      "Full player"))
   }
 
   function toggleMiniPlayerShortcut() {
@@ -143,14 +143,14 @@ BarWidget {
     var encoded = JSON.stringify(payload || ({}))
     if (typeof bar.shell.hide === "function"
         && typeof bar.shell.summon === "function") {
-      bar.shell.hide("quickshell.ytmusic")
+      bar.shell.hide(moduleName)
       Qt.callLater(function() {
         if (root.bar && root.bar.shell)
-          root.bar.shell.summon("quickshell.ytmusic", encoded)
+          root.bar.shell.summon(root.moduleName, encoded)
       })
     } else if (payload && typeof bar.shell.summon === "function")
-      bar.shell.summon("quickshell.ytmusic", encoded)
-    else bar.shell.toggle("quickshell.ytmusic", encoded)
+      bar.shell.summon(moduleName, encoded)
+    else bar.shell.toggle(moduleName, encoded)
   }
 
   IpcHandler {
@@ -392,7 +392,7 @@ BarWidget {
     tooltipText: root.ytmusic && root.ytmusic.hasMedia
       ? root.ytmusic.title + (root.ytmusic.artist ? " — " + root.ytmusic.artist : "")
       : (root.ytmusic && !root.ytmusic.accountConnected
-        ? "Set up Omarchy YouTube Music" : "Omarchy YouTube Music")
+        ? "Set up YouTube Music" : "YouTube Music")
     fixedWidth: root.vertical ? root.barSize : Style.bar.statusSlot
     fixedHeight: root.vertical ? Style.bar.statusSlot : -1
     clip: true
