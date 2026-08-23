@@ -1,5 +1,7 @@
 # Wizwam YouTube Music
 
+![YouTube Music on Omarchy Quattro](preview.png)
+
 Native Omarchy Quattro player for YouTube Music. Fork of
 [rlimberger/omarchy-ytmusic](https://github.com/rlimberger/omarchy-ytmusic)
 with plugin id `wizwam.ytmusic`. Super+Shift+M toggles the full player
