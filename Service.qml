@@ -17,8 +17,13 @@ Item {
 
   readonly property string pluginId: manifest && manifest.id
     ? String(manifest.id) : "wizwam.ytmusic"
-  readonly property string pluginDir: manifest && manifest.__sourceDir
-    ? String(manifest.__sourceDir) : ""
+  readonly property string pluginDir: {
+    var root = manifest && manifest.__sourceDir ? String(manifest.__sourceDir) : ""
+    var sub = manifest && manifest.pluginRoot ? String(manifest.pluginRoot) : ""
+    if (!root) return ""
+    if (!sub || sub.indexOf("..") >= 0 || sub.charAt(0) === "/") return root
+    return root + "/" + sub
+  }
 
   readonly property var defaultSettingValues: ({
     idleShutdownMinutes: 15,

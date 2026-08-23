@@ -17,8 +17,12 @@ there is no public YouTube Music desktop API.
 Published at
 https://github.com/lukejmorrison/omarchy/tree/wizwam/plugins/ytmusic
 
-This folder is not a git root, so `omarchy plugin add` cannot clone it
-directly. From a checkout of `lukejmorrison/omarchy`:
+```bash
+omarchy plugin add https://github.com/lukejmorrison/omarchy.git --enable
+```
+
+The git root carries a `manifest.json` that points at this folder. From a
+checkout you can also run:
 
 ```bash
 ./plugins/ytmusic/scripts/install-local.sh --section right
