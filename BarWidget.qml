@@ -62,6 +62,7 @@ BarWidget {
     { keys: "M", action: "Mute or restore volume" },
     { keys: "Ctrl+S / Ctrl+R", action: "Shuffle / repeat" },
     { keys: "Ctrl+Shift+L", action: "Open lyrics" },
+    { keys: "E", action: "Cycle EQ preset" },
     { keys: "O", action: "Open full player" },
     { keys: "/  or  Ctrl+K", action: "Search and queue a song" },
     { keys: "Ctrl+/", action: "Toggle this reference" },
@@ -85,7 +86,7 @@ BarWidget {
     }
     if (ytmusic && ytmusic.lyricsAvailable) actions.push("lyrics")
     if (ytmusic && ytmusic.hasPlayer && ytmusic.volumeSupported)
-      actions.push("volume")
+      actions.push("volume", "eq")
     actions.push("search")
     actions.push("open")
     return actions
@@ -351,7 +352,9 @@ BarWidget {
       if (ytmusic) ytmusic.cycleRepeat()
     } else if (action === "lyrics") openLyrics()
     else if (action === "volume") toggleMute()
-    else if (action === "setup") {
+    else if (action === "eq") {
+      if (ytmusic) ytmusic.cycleEqPreset()
+    } else if (action === "setup") {
       if (ytmusic) ytmusic.login()
       openFullPanel({ tab: "login" })
     } else if (action === "search") focusMiniSearch()
@@ -464,6 +467,8 @@ BarWidget {
       if (!event.isAutoRepeat) toggleMute()
     } else if (plain && event.key === Qt.Key_O) {
       if (!event.isAutoRepeat) openSignInOrPlayer()
+    } else if (plain && event.key === Qt.Key_E) {
+      if (!event.isAutoRepeat && ytmusic) ytmusic.cycleEqPreset()
     } else if (event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab) {
       moveMiniCursor(shift || event.key === Qt.Key_Backtab ? -1 : 1)
     } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
@@ -885,38 +890,17 @@ BarWidget {
           visible: !root.lyricsInstallPromptVisible
             && (!root.ytmusic || root.ytmusic.accountConnected || root.ytmusic.hasMedia)
 
-          BorderSurface {
+          Artwork {
             width: Style.space(78)
             height: width
-            radius: Style.cornerRadius
-            color: Style.normalFillFor(root.foreground, Color.accent)
-            borderSpec: Border.controlSpec("normal", root.foreground, Color.accent)
-
-            Image {
-              id: popupArtwork
-              anchors.fill: parent
-              anchors.margins: Style.space(3)
-              source: root.popupOpen && root.ytmusic ? root.ytmusic.artUrl : ""
-              sourceSize.width: 156
-              sourceSize.height: 156
-              fillMode: Image.PreserveAspectFit
-              asynchronous: true
-              cache: true
-              visible: status === Image.Ready
-              Accessible.role: Accessible.Graphic
-              Accessible.name: Api.artworkAltText(
-                root.ytmusic ? root.ytmusic.title : "",
-                root.ytmusic ? root.ytmusic.artist : "")
-            }
-
-            Text {
-              anchors.centerIn: parent
-              visible: popupArtwork.status !== Image.Ready
-              text: "󰝚"
-              color: root.foreground
-              font.family: root.bar ? root.bar.fontFamily : Style.font.family
-              font.pixelSize: Style.font.displayLarge
-            }
+            radius: Math.max(Style.space(14), Style.cornerRadius)
+            foreground: root.foreground
+            accent: Color.accent
+            source: root.popupOpen && root.ytmusic ? root.ytmusic.artUrl : ""
+            sourceSize: 156
+            altText: Api.artworkAltText(
+              root.ytmusic ? root.ytmusic.title : "",
+              root.ytmusic ? root.ytmusic.artist : "")
           }
 
           Column {
@@ -1091,6 +1075,24 @@ BarWidget {
             onClicked: root.openLyrics()
             onHovered: function(on) { if (on) root.setMiniCursor("lyrics") }
           }
+          Chicklet {
+            iconText: "󰓃"
+            foreground: root.foreground
+            hasCursor: root.miniCursorActive && root.miniCursor === "eq"
+            tooltipText: "EQ: " + (root.ytmusic ? root.ytmusic.eqPreset : "Flat") + " · E"
+            enabled: root.ytmusic && root.ytmusic.hasPlayer
+            onClicked: if (root.ytmusic) root.ytmusic.cycleEqPreset()
+            onHovered: function(on) { if (on) root.setMiniCursor("eq") }
+          }
+        }
+
+        EqBar {
+          width: parent.width
+          visible: root.ytmusic && root.ytmusic.hasPlayer
+          service: root.ytmusic
+          foreground: root.foreground
+          accent: Color.accent
+          compact: true
         }
 
         Row {
@@ -1162,6 +1164,7 @@ BarWidget {
             width: parent.width
             height: Style.space(36)
             foreground: root.foreground
+            areaRadius: Style.cornerRadius
             placeholderText: "Search songs to queue"
             text: root.miniSearchText
             Accessible.name: "Search songs to queue"

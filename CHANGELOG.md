@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Queue page supports drag-to-reorder with backend persistence.
+- Ten-band EQ bar (cliamp presets) in the full player and mini player.
+  Drag a band to adjust gain, press E or click the preset pill to cycle.
+- Drag songs from library, search, and history onto sidebar playlists to add them.
+- Mini player matches the full player EQ controls and rounded search field.
 ## 1.2.6
 
 - Bar chip matches the cliamp now-playing pill: artist and title, a rounded
@@ -18,6 +23,8 @@
   the track that is actually playing, in the player-bar colour.
 - Like, skip, pause, and other icon actions are fixed-size pill chicklets
   with the bar-widget border, so hover no longer jumps the layout.
+- Album art is cropped and clipped to the same rounded chicklet shape, so
+  square covers no longer sit inside round cards.
 - The player footer keeps Space, skip, like, queue, and search keys in view.
 - Icon-only controls, artwork, sliders, and elided titles have hover tooltips
   and accessible names.
