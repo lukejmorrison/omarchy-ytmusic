@@ -9,6 +9,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
 
 from player import (  # noqa: E402
+    EQ_PRESETS,
+    eq_filter_chain,
     loadfile_command,
     looks_like_stream_title,
     media_artist,
@@ -99,6 +101,17 @@ class PlayerTests(unittest.TestCase):
             self.assertFalse(yt_dlp_cache_warm(cache))     # present but empty
             (cache / "abc-main-1.json").write_text("{}", encoding="utf-8")
             self.assertTrue(yt_dlp_cache_warm(cache))
+
+
+class QueueAndEqTests(unittest.TestCase):
+    def test_eq_filter_chain_skips_flat_bands(self):
+        chain = eq_filter_chain([8, 0, 0, 0, 0, 0, 0, 0, 0, 0])
+        self.assertIn("equalizer=fc=70", chain)
+        self.assertEqual(eq_filter_chain([0] * 10), "")
+
+    def test_eq_presets_match_cliamp_count(self):
+        self.assertEqual(len(next(iter(EQ_PRESETS.values()))), 10)
+        self.assertIn("Rock", EQ_PRESETS)
 
 
 if __name__ == "__main__":

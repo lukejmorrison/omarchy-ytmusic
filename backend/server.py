@@ -143,6 +143,7 @@ class Backend:
             "sleep_remaining": self.player.sleep_remaining_seconds(),
             "idle_minutes": self.idle_minutes,
             "quality_kbps": self.quality_kbps,
+            "eq": self.player.eq_snapshot(),
             "generation": self.generation,
             "error": self.error or self.player.error,
             "play_history": list(self.local_history),
@@ -267,6 +268,24 @@ class Backend:
                 raise ValueError("item is required")
             self.player.add_to_queue(item)
             return {"queue": list(self.player.queue)}
+        if command == "reorder_queue":
+            self.player.reorder_queue(
+                int(message.get("source_index") or 0),
+                int(message.get("destination_index") or 0),
+            )
+            return {"queue": list(self.player.queue), "index": self.player.index}
+        if command == "set_eq_band":
+            self.player.set_eq_band(
+                int(message.get("index") or 0),
+                float(message.get("gain") or 0),
+            )
+            return self.player.eq_snapshot()
+        if command == "set_eq_preset":
+            self.player.set_eq_preset(str(message.get("name") or ""))
+            return self.player.eq_snapshot()
+        if command == "cycle_eq_preset":
+            name = self.player.cycle_eq_preset()
+            return self.player.eq_snapshot() | {"preset": name}
         if command == "search":
             return self.require_catalog().search(
                 str(message.get("query") or ""),

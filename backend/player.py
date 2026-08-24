@@ -50,6 +50,34 @@ def quality_format(kbps: int) -> str:
     return f"bestaudio[abr<={rate}]/bestaudio/best"
 
 
+# Ten-band EQ matching cliamp center frequencies (Hz).
+EQ_FREQS = (70, 180, 320, 600, 1000, 3000, 6000, 12000, 14000, 16000)
+EQ_LABELS = ("70", "180", "320", "600", "1k", "3k", "6k", "12k", "14k", "16k")
+EQ_PRESETS: dict[str, tuple[float, ...]] = {
+    "Flat": (0, 0, 0, 0, 0, 0, 0, 0, 0, 0),
+    "Rock": (5, 4, 2, -1, -2, 2, 4, 5, 5, 5),
+    "Pop": (-1, 2, 4, 5, 4, 1, -1, -1, 1, 2),
+    "Jazz": (3, 4, 2, 1, -1, -1, 1, 2, 3, 4),
+    "Classical": (3, 2, 1, 0, -1, -1, 0, 2, 3, 4),
+    "Bass Boost": (8, 6, 4, 2, 0, 0, 0, 0, 0, 0),
+    "Treble Boost": (0, 0, 0, 0, 0, 1, 3, 5, 6, 7),
+    "Vocal": (-2, -1, 1, 4, 5, 4, 2, 0, -1, -2),
+    "Electronic": (6, 4, 1, -1, -2, 1, 3, 4, 5, 6),
+    "Acoustic": (3, 3, 2, 0, 1, 2, 3, 3, 2, 1),
+}
+
+
+def eq_filter_chain(bands: list[float]) -> str:
+    parts: list[str] = []
+    for freq, gain in zip(EQ_FREQS, bands):
+        if abs(float(gain)) < 0.05:
+            continue
+        parts.append(
+            f"equalizer=fc={freq}:width_type=o:width=1:g={float(gain):.1f}"
+        )
+    return ",".join(parts)
+
+
 def media_title(item: dict | None) -> str:
     source = item or {}
     title = str(source.get("name") or source.get("title") or "").strip()
@@ -402,6 +430,8 @@ class QueuePlayer:
         self._display_title = ""
         self.resolving = False
         self.last_activity = time.time()
+        self.eq_bands: list[float] = list(EQ_PRESETS["Flat"])
+        self.eq_preset = "Flat"
 
     @property
     def current(self) -> dict | None:
@@ -421,6 +451,7 @@ class QueuePlayer:
                 self._thread = threading.Thread(target=self._loop, daemon=True)
                 self._thread.start()
             self.mpv.command(["set_property", "volume", self.volume])
+            self.apply_eq()
 
     def shutdown(self) -> None:
         self._stop.set()
@@ -448,6 +479,64 @@ class QueuePlayer:
             if nxt:
                 self.resolver.prefetch(nxt)
         self.on_change()
+
+    def reorder_queue(self, source_index: int, destination_index: int) -> None:
+        if not self.queue:
+            return
+        source = max(0, min(int(source_index), len(self.queue) - 1))
+        destination = max(0, min(int(destination_index), len(self.queue) - 1))
+        if source == destination:
+            return
+        with self._lock:
+            current = self.index
+            item = self.queue.pop(source)
+            self.queue.insert(destination, item)
+            if current == source:
+                self.index = destination
+            elif source < destination and source < current <= destination:
+                self.index -= 1
+            elif destination < source and destination <= current < source:
+                self.index += 1
+        self.note_activity()
+        self.on_change()
+
+    def eq_snapshot(self) -> dict[str, Any]:
+        return {
+            "bands": [float(value) for value in self.eq_bands],
+            "preset": self.eq_preset,
+            "labels": list(EQ_LABELS),
+        }
+
+    def apply_eq(self) -> None:
+        if not self.mpv.running:
+            return
+        chain = eq_filter_chain(self.eq_bands)
+        self.mpv.command(["set_property", "af", chain])
+
+    def set_eq_band(self, index: int, gain: float) -> None:
+        band = max(0, min(int(index), len(self.eq_bands) - 1))
+        self.eq_bands[band] = max(-12.0, min(12.0, float(gain)))
+        self.eq_preset = "Custom"
+        self.apply_eq()
+        self.on_change()
+
+    def set_eq_preset(self, name: str) -> None:
+        preset = EQ_PRESETS.get(str(name or "").strip())
+        if not preset:
+            raise PlayerError("Unknown EQ preset")
+        self.eq_bands = list(preset)
+        self.eq_preset = str(name)
+        self.apply_eq()
+        self.on_change()
+
+    def cycle_eq_preset(self) -> str:
+        names = list(EQ_PRESETS.keys())
+        if self.eq_preset in names:
+            nxt = (names.index(self.eq_preset) + 1) % len(names)
+        else:
+            nxt = 0
+        self.set_eq_preset(names[nxt])
+        return names[nxt]
 
     def play(self) -> None:
         if not self.current:
