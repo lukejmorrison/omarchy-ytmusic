@@ -12,6 +12,8 @@ BorderSurface {
   property color accent: Color.accent
   property string fontFamily: Style.font.family
   property bool selected: false
+  property bool playing: false
+  property real areaRadius: Math.max(Style.space(14), Style.cornerRadius)
   property bool showPlay: true
   property bool showQueue: false
   property bool showPlaylist: true
@@ -77,18 +79,25 @@ BorderSurface {
   implicitWidth: Style.space(420)
   implicitHeight: Style.space(66)
   height: implicitHeight
-  radius: Style.cornerRadius
-  color: selected || reorderDragging
-    ? Style.selectedFillFor(foreground, accent)
-    : (reorderDropIndicator !== 0 ? Style.hoverFillFor(foreground, accent)
-    : (hovered ? Style.hoverFillFor(foreground, accent) : "transparent"))
-  borderSpec: selected || reorderDragging
-    ? Border.controlSpec("selected", foreground, accent)
-    : Border.none()
+  radius: root.areaRadius
+  Accessible.role: Accessible.ListItem
+  Accessible.name: root.itemData ? String(root.itemData.name || "Untitled") : "Untitled"
+  Accessible.description: root.itemData ? String(root.itemData.subtitle || "") : ""
+  Accessible.onPressAction: root.triggerPrimary()
+  color: root.playing || reorderDragging
+    ? Style.normalFillFor(foreground, accent)
+    : (root.selected || reorderDropIndicator !== 0 || hovered
+      ? Style.hoverFillFor(foreground, accent) : "transparent")
+  borderSpec: Border.none()
   opacity: reorderDragging ? 0.55 : 1
   clip: true
 
   HoverHandler { id: hoverHandler }
+
+  PanelToolTip {
+    visible: titleHover.hovered && titleText.text !== ""
+    text: titleText.text
+  }
 
   TextMetrics {
     id: titleMetrics
@@ -175,6 +184,10 @@ BorderSurface {
       radius: Style.spacing.labelGap
       color: Style.normalFillFor(root.foreground, root.accent)
       borderSpec: Border.controlSpec("normal", root.foreground, root.accent)
+      Accessible.role: Accessible.Graphic
+      Accessible.name: Api.artworkAltText(
+        root.itemData ? root.itemData.name : "",
+        root.itemData ? root.itemData.subtitle : "")
 
       Image {
         id: rowArtwork
@@ -187,6 +200,7 @@ BorderSurface {
         asynchronous: true
         cache: false
         visible: status === Image.Ready
+        Accessible.ignored: true
       }
 
       Text {
@@ -218,6 +232,9 @@ BorderSurface {
         font.pixelSize: Style.font.body
         font.bold: root.selected
         elide: Text.ElideRight
+        Accessible.role: Accessible.StaticText
+        Accessible.name: text
+        HoverHandler { id: titleHover }
       }
 
       MediaByline {
@@ -248,9 +265,10 @@ BorderSurface {
         color: Qt.darker(root.foreground, 1.45)
         font.family: root.fontFamily
         font.pixelSize: Style.font.caption
+        Accessible.name: "Duration " + text
       }
 
-      Button {
+      Chicklet {
         id: saveButton
         objectName: "media-row-save"
         visible: root.saveActionVisible
@@ -258,12 +276,12 @@ BorderSurface {
         iconText: root.saved ? "󰋑" : "󰋕"
         foreground: root.foreground
         selected: root.saved
-        tooltipText: root.saved ? "Unlike" : "Like this song"
-        horizontalPadding: Style.space(7)
+        tooltipText: Api.controlTooltip(root.saved ? "Unlike" : "Like this song", "L")
+        chickletSize: Style.space(30)
         onClicked: root.saveRequested(root.itemData)
       }
 
-      Button {
+      Chicklet {
         id: playlistButton
         objectName: "media-row-playlist"
         visible: root.playlistActionVisible
@@ -271,35 +289,35 @@ BorderSurface {
         iconText: "󱁐"
         foreground: root.foreground
         tooltipText: "Add to playlist"
-        horizontalPadding: Style.space(7)
+        chickletSize: Style.space(30)
         onClicked: root.playlistRequested(root.itemData)
       }
 
-      Button {
+      Chicklet {
         id: queueButton
         objectName: "media-row-queue"
         visible: root.queueActionVisible
           && (!root.compactActions || root.actionsExpanded)
         iconText: "󰐕"
         foreground: root.foreground
-        tooltipText: "Add to queue"
-        horizontalPadding: Style.space(7)
+        tooltipText: Api.controlTooltip("Add to queue", "Q")
+        chickletSize: Style.space(30)
         onClicked: root.queueRequested(root.itemData)
       }
 
-      Button {
+      Chicklet {
         id: playButton
         objectName: "media-row-play"
         visible: root.playActionVisible
           && (!root.compactActions || root.actionsExpanded)
         iconText: "󰐊"
         foreground: root.foreground
-        tooltipText: "Play"
-        horizontalPadding: Style.space(7)
+        tooltipText: Api.controlTooltip("Play", "Enter")
+        chickletSize: Style.space(30)
         onClicked: root.triggerPlay()
       }
 
-      Button {
+      Chicklet {
         id: actionToggle
         objectName: "media-row-actions-toggle"
         visible: root.compactActions
@@ -307,7 +325,7 @@ BorderSurface {
         foreground: root.foreground
         tooltipText: root.actionsExpanded
           ? "Hide row actions" : "Show duration and actions"
-        horizontalPadding: Style.space(7)
+        chickletSize: Style.space(30)
         onClicked: root.actionsExpanded = !root.actionsExpanded
       }
     }

@@ -374,10 +374,12 @@ class QueuePlayer:
         runtime_dir: Path,
         on_change: Callable[[], None] | None = None,
         catalog_radio: Callable[[str], list[dict]] | None = None,
+        on_played: Callable[[dict], None] | None = None,
     ):
         self.mpv = Mpv(runtime_dir / "mpv.sock")
         self.resolver = StreamResolver()
         self.on_change = on_change or (lambda: None)
+        self.on_played = on_played or (lambda _item: None)
         self.catalog_radio = catalog_radio
         self.queue: list[dict] = []
         self.index = -1
@@ -614,6 +616,10 @@ class QueuePlayer:
         elif self.catalog_radio and len(self.queue) - self.index <= 2:
             self._fill_radio(video_id)
         self._generation += 1
+        try:
+            self.on_played(item)
+        except Exception:
+            pass
         self.on_change()
 
     def _fill_radio(self, video_id: str) -> None:

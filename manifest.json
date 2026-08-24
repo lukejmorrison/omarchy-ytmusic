@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "wizwam.ytmusic",
   "name": "YouTube Music",
-  "version": "1.2.1",
+  "version": "1.2.6",
   "author": "Wizwam",
   "license": "MIT",
   "description": "YouTube Music in Quickshell—not Chromium. Wizwam fork of rlimberger/omarchy-ytmusic. Search, library, playlists, and a mini player, with local mpv playback.",
@@ -34,7 +34,10 @@
       "idleShutdownMinutes": 15,
       "showMiniPlayer": "On",
       "shortcutPlayer": "Full player",
-      "audioQuality": "320 kbps"
+      "audioQuality": "320 kbps",
+      "showTitle": "On",
+      "showArtist": "On",
+      "maxWidth": 220
     },
     "schema": [
       {
@@ -81,6 +84,38 @@
         ],
         "defaultValue": "320 kbps",
         "description": "Takes effect the next time a stream is resolved."
+      },
+      {
+        "key": "showTitle",
+        "type": "enum",
+        "label": "Show title on the bar",
+        "options": [
+          "On",
+          "Off"
+        ],
+        "defaultValue": "On",
+        "description": "Bar chip shows the song title, like the cliamp now-playing pill."
+      },
+      {
+        "key": "showArtist",
+        "type": "enum",
+        "label": "Show artist on the bar",
+        "options": [
+          "On",
+          "Off"
+        ],
+        "defaultValue": "On",
+        "description": "Bar chip shows the artist before the title."
+      },
+      {
+        "key": "maxWidth",
+        "type": "integer",
+        "label": "Bar title width",
+        "min": 120,
+        "max": 480,
+        "step": 10,
+        "defaultValue": 220,
+        "description": "Maximum width of the scrolling artist and title on the bar."
       }
     ]
   }

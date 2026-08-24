@@ -79,10 +79,13 @@ Item {
     if (typeof callback !== "function") return
     if (message.ok === true) {
       var result = message.result || ({})
-      if (result && typeof result === "object" && result.signed_in !== undefined) {
-        lastState = result
-        lifecycle = String(result.lifecycle || lifecycle)
-        sessionConnected = result.signed_in === true
+      if (result && typeof result === "object") {
+        if (Api.isPlaybackState(result)) {
+          lastState = result
+          lifecycle = String(result.lifecycle || lifecycle)
+        }
+        if (result.signed_in !== undefined)
+          sessionConnected = result.signed_in === true
       }
       callback(true, result, "")
     } else {

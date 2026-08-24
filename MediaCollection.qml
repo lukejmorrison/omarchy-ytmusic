@@ -32,6 +32,9 @@ Item {
   property real dragSceneY: 0
   property int dragAutoScrollDirection: 0
 
+  readonly property string playingTrackId: service && service.currentTrackId
+    ? String(service.currentTrackId) : ""
+  readonly property real areaRadius: Math.max(Style.space(14), Style.cornerRadius)
   readonly property var visibleItems: Api.filteredSorted(sourceItems, filterText, sortKey)
   readonly property var sortKeys: ["default", "name", "artist", "album", "duration"]
   readonly property bool canReorder: allowReorder && !reorderBusy
@@ -198,7 +201,7 @@ Item {
       visible: root.showFilter || root.showSort
       spacing: Style.space(7)
 
-      TextField {
+      RoundedField {
         id: filterField
         visible: root.showFilter
         width: visible ? Math.max(80, parent.width
@@ -207,6 +210,8 @@ Item {
         foreground: Color.foreground
         placeholderText: "Filter this list"
         text: root.filterText
+        areaRadius: root.areaRadius
+        Accessible.name: "Filter this list"
         onTextEdited: {
           root.filterText = text
           root.viewStateChanged(root.filterText, root.sortKey, mediaList.contentY)
@@ -220,7 +225,9 @@ Item {
         text: root.sortLabel()
         iconText: "󰒺"
         foreground: Color.foreground
-        tooltipText: "Change sort order"
+        tooltipText: "Change sort order. Current: " + root.sortLabel()
+        Accessible.name: "Change sort order"
+        Accessible.description: "Currently sorted by " + root.sortLabel()
         onClicked: root.cycleSort()
       }
 
@@ -233,6 +240,8 @@ Item {
         color: Qt.darker(Color.foreground, 1.42)
         font.family: Style.font.family
         font.pixelSize: Style.font.caption
+        Accessible.role: Accessible.StaticText
+        Accessible.name: text
       }
     }
 
@@ -243,6 +252,8 @@ Item {
         - emptyLabel.height - parent.spacing * 3)
       model: root.visibleItems
       clip: true
+      Accessible.role: Accessible.List
+      Accessible.name: "Songs"
       spacing: Style.space(3)
       reuseItems: true
       cacheBuffer: Style.space(160)
@@ -265,6 +276,17 @@ Item {
 
       Keys.onReturnPressed: if (currentItem) currentItem.triggerPrimary()
       Keys.onEnterPressed: if (currentItem) currentItem.triggerPrimary()
+      Keys.onPressed: function(event) {
+        if (!currentItem || !currentItem.itemData) return
+        var text = String(event.text || "").toLowerCase()
+        if (text === "q") {
+          root.queued(currentItem.itemData)
+          event.accepted = true
+        } else if (text === "l") {
+          root.saveToggled(currentItem.itemData)
+          event.accepted = true
+        }
+      }
 
       delegate: MediaRow {
         required property var modelData
@@ -273,7 +295,10 @@ Item {
         foreground: Color.foreground
         accent: Color.accent
         fontFamily: Style.font.family
-        selected: ListView.isCurrentItem
+        playing: root.playingTrackId !== ""
+          && Api.trackVideoId(modelData) === root.playingTrackId
+        selected: ListView.isCurrentItem && !playing
+        areaRadius: root.areaRadius
         browseOnActivate: root.browseContexts && modelData.kind === "context"
         showQueue: root.showQueue
         showPlaylist: root.showPlaylist
@@ -329,6 +354,8 @@ Item {
       text: root.loading ? "Loading…" : "Load more"
       foreground: Color.foreground
       enabled: root.hasMore && !root.loading
+      tooltipText: root.loading ? "Loading more songs" : "Load more songs"
+      Accessible.name: text
       onClicked: root.loadMoreRequested()
     }
   }

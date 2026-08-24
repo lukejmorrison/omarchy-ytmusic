@@ -65,9 +65,12 @@ session. Cookies land in `~/.config/omarchy-ytmusic/browser.json` (mode 600).
 | Super+Shift+M | Toggle the full player (was: Spotify) |
 | Super+Shift+Alt+M | Unchanged: Music TUI (`cliamp`) |
 | Mini player `/` or Ctrl+K | Search; queue button adds the song, click plays it |
-| Left-click bar icon | Mini player |
-| Middle-click | Play / pause |
-| Right-click | Next track |
+| Left-click bar chip | Mini player (hover the chip for previous / play / next) |
+| Middle-click bar chip | Previous track |
+| Right-click bar chip | Next track |
+| Space | Play or pause |
+| L | Like the playing song |
+| Q | Add the selected song to the queue |
 
 ```bash
 omarchy shell -q wizwam.ytmusic.player togglePlayer

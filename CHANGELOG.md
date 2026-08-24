@@ -2,6 +2,53 @@
 
 ## Unreleased
 
+## 1.2.6
+
+- Bar chip matches the cliamp now-playing pill: artist and title, a rounded
+  slot, hover previous/play/next, and a scrolling label.
+- Volume in the full player shows the knob, fill, and percent. Mute is on the
+  speaker. Missing backend volume no longer paints an empty slider.
+- Selected sidebar pages join the main pane: same colour, open right edge,
+  and curved scoops so Home / Queue / History read as part of the body.
+  Half-screen keeps labeled nav, clamps the join, and paints the sidebar
+  border in the pane colour so the highlight stays connected.
+- Sidebar, main pane, and player footer use a shared corner radius. The
+  hairline rules under Music / Queue are gone.
+- Search and filter fields use the same rounded fill. The queue highlights
+  the track that is actually playing, in the player-bar colour.
+- Like, skip, pause, and other icon actions are fixed-size pill chicklets
+  with the bar-widget border, so hover no longer jumps the layout.
+- The player footer keeps Space, skip, like, queue, and search keys in view.
+- Icon-only controls, artwork, sliders, and elided titles have hover tooltips
+  and accessible names.
+
+## 1.2.5
+
+- Home no longer stays blank after a backend restart. Catalog replies are not
+  treated as now-playing state, Home reloads when the window opens empty, and
+  `get_home` is cached so the player can paint shelves instead of waiting on a
+  second YouTube round-trip.
+
+## 1.2.4
+
+- Full player now-playing shows two lines of the song title, a hover with the
+  full name, and a copy-link button (`music.youtube.com/watch?v=…`).
+- History is a sidebar page (Ctrl+Shift+H). Plays on this computer are kept
+  even when you are not signed in; a signed-in session also merges YouTube
+  history.
+
+## 1.2.3
+
+- After like asks you to sign in, the player opens the Connect page (Use
+  Chromium session). The Home banner and a sidebar **Sign in** button do the
+  same thing.
+
+## 1.2.2
+
+- Like no longer dumps `HTTP 401 Unauthorized` in the mini player. Missing or
+  expired YouTube Music sessions ask you to sign in, and the footer button
+  becomes **Sign in**.
+
 ## 1.2.1
 
 - Mini player: search songs and add them to the play queue (`/` or Ctrl+K).

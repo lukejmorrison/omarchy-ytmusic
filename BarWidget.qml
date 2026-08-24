@@ -28,20 +28,29 @@ BarWidget {
   property string miniSearchText: ""
   readonly property bool opened: popupOpen
   readonly property url iconSource: Qt.resolvedUrl("assets/ytmusic.svg")
-  readonly property int barTitleMaxChars: 28
+  readonly property bool showBarTitle: String(root.setting("showTitle", "On")) !== "Off"
+  readonly property bool showBarArtist: String(root.setting("showArtist", "On")) !== "Off"
+  readonly property real maxLabelWidth: Style.space(Math.max(120,
+    Number(root.setting("maxWidth", 220)) || 220))
+  readonly property string barLabel: Api.barTrackText(
+    root.ytmusic ? root.ytmusic.title : "",
+    root.ytmusic ? root.ytmusic.artist : "",
+    root.showBarTitle, root.showBarArtist)
+  readonly property bool playing: root.ytmusic && root.ytmusic.playing
   readonly property string barGlyph: {
     if (root.ytmusic && root.ytmusic.hasMedia)
-      return root.ytmusic.playing ? "󰏤" : "󰐊"
+      return root.playing ? "\u{f03e4}" : "\u{f040a}"
     return "󰝚"
   }
-  readonly property string barText: {
-    var title = root.ytmusic && root.ytmusic.title ? String(root.ytmusic.title) : ""
-    if (title.length > root.barTitleMaxChars)
-      title = title.slice(0, root.barTitleMaxChars - 1) + "…"
-    if (title)
-      return root.barGlyph + "  " + title
-    return root.barGlyph + "  YouTube Music"
+  readonly property string barTooltip: {
+    if (root.barLabel) return root.barLabel
+    if (root.ytmusic && !root.ytmusic.accountConnected) return "Set up YouTube Music"
+    return "YouTube Music"
   }
+  readonly property color pillFill: Qt.rgba(0, 0, 0, 0)
+  readonly property color pillBorder: Style.controlBorder(false, barControlsVisible,
+    root.foreground, Color.accent)
+  property bool barControlsVisible: false
   readonly property var miniShortcutRows: [
     { keys: "Tab / arrows / HJKL", action: "Select a control" },
     { keys: "Enter", action: "Activate selected button" },
@@ -68,7 +77,7 @@ BarWidget {
     }
     var actions = []
     if (ytmusic && ytmusic.currentArtistContextAvailable) actions.push("artist")
-    if (ytmusic && ytmusic.currentTrackSaveAvailable) actions.push("like")
+    if (ytmusic && ytmusic.currentTrackId) actions.push("like")
     if (ytmusic && ytmusic.lengthSeconds > 0
         && ytmusic.playbackControllable) actions.push("seek")
     if (ytmusic && ytmusic.playbackControllable) {
@@ -160,6 +169,55 @@ BarWidget {
     if (!bar || typeof bar.run !== "function") return "unavailable"
     bar.run("omarchy launch youtube-music || xdg-open https://music.youtube.com")
     return "launched"
+  }
+
+  function syncBarControlsVisibility() {
+    if (root.vertical) {
+      barControlsHide.stop()
+      barControlsVisible = false
+      return
+    }
+    if (barHover.hovered || barPreviousControl.tooltipHovered
+        || barPlayControl.tooltipHovered || barNextControl.tooltipHovered) {
+      barControlsHide.stop()
+      barControlsVisible = true
+    } else if (barControlsVisible) {
+      barControlsHide.restart()
+    }
+  }
+
+  function controlBarPlayer(mouseButton) {
+    if (mouseButton === Qt.RightButton) {
+      if (root.ytmusic) root.ytmusic.next()
+    } else if (mouseButton === Qt.MiddleButton) {
+      if (root.ytmusic) root.ytmusic.previous()
+    } else {
+      root.toggle()
+    }
+  }
+
+  function prioritizeBarControls() {
+    if (!bar || !bar.registerClickTarget || !bar.unregisterClickTarget) return
+    var controls = [barPreviousControl, barPlayControl, barNextControl,
+      barVerticalPreviousControl, barVerticalPlayControl, barVerticalNextControl]
+    for (var i = 0; i < controls.length; i++) bar.unregisterClickTarget(controls[i])
+    for (var j = 0; j < controls.length; j++) bar.registerClickTarget(controls[j])
+  }
+
+  function likeCurrentTrack() {
+    if (!ytmusic) return
+    if (!ytmusic.accountConnected) {
+      ytmusic.login()
+      openFullPanel({ tab: "login" })
+      return
+    }
+    ytmusic.toggleCurrentTrackSaved()
+  }
+
+  function openSignInOrPlayer() {
+    if (ytmusic && (!ytmusic.accountConnected || Api.isSignInError(ytmusic.lastError)))
+      openFullPanel({ tab: "login" })
+    else openFullPanel()
   }
 
   function openFullPanel(payload) {
@@ -280,7 +338,7 @@ BarWidget {
         ytmusic.confirmLyricsPlugin(lyricsRequestKey)
     } else if (action === "artist") openCurrentArtist()
     else if (action === "like") {
-      if (ytmusic) ytmusic.toggleCurrentTrackSaved()
+      root.likeCurrentTrack()
     } else if (action === "shuffle") {
       if (ytmusic) ytmusic.setShuffle(!ytmusic.shuffle)
     } else if (action === "previous") {
@@ -297,7 +355,7 @@ BarWidget {
       if (ytmusic) ytmusic.login()
       openFullPanel({ tab: "login" })
     } else if (action === "search") focusMiniSearch()
-    else if (action === "open") openFullPanel()
+    else if (action === "open") openSignInOrPlayer()
   }
 
   function focusMiniSearch() {
@@ -405,7 +463,7 @@ BarWidget {
     } else if (plain && event.key === Qt.Key_M) {
       if (!event.isAutoRepeat) toggleMute()
     } else if (plain && event.key === Qt.Key_O) {
-      if (!event.isAutoRepeat) openFullPanel()
+      if (!event.isAutoRepeat) openSignInOrPlayer()
     } else if (event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab) {
       moveMiniCursor(shift || event.key === Qt.Key_Backtab ? -1 : 1)
     } else if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
@@ -431,13 +489,18 @@ BarWidget {
     if (ytmusic) ytmusic.applySettings(settings)
   }
 
-  implicitWidth: button.implicitWidth
-  implicitHeight: button.implicitHeight
+  implicitWidth: root.vertical ? root.barSize : barContent.implicitWidth + Style.space(18)
+  implicitHeight: root.vertical ? barVerticalControls.implicitHeight : root.barSize
+
+  Behavior on implicitWidth { NumberAnimation { duration: 180; easing.type: Easing.OutCubic } }
 
   onSettingsChanged: syncSettings()
   onYtmusicChanged: syncSettings()
   onMiniPlayerEnabledChanged: if (!miniPlayerEnabled) close()
   onMiniKeyboardActionsChanged: ensureMiniCursor()
+  onBarLabelChanged: barMarqueeStart.restart()
+  onVerticalChanged: syncBarControlsVisibility()
+  onVisibleChanged: if (!visible) barControlsVisible = false
   onLyricsInstallPromptVisibleChanged: {
     if (lyricsInstallPromptVisible) {
       miniCursor = "prompt-cancel"
@@ -465,39 +528,284 @@ BarWidget {
     repeat: false
     onTriggered: root.runMiniSearch()
   }
-  Component.onCompleted: syncSettings()
+  Timer {
+    id: barControlsHide
+    interval: 180
+    onTriggered: root.barControlsVisible = false
+  }
+  Timer {
+    id: barMarqueeStart
+    interval: 180
+    onTriggered: {
+      barLabelText.x = 0
+      if (barLabelClip.overflow > 0) barMarquee.restart()
+    }
+  }
+  HoverHandler {
+    id: barHover
+    onHoveredChanged: root.syncBarControlsVisibility()
+  }
+  Component.onCompleted: {
+    syncSettings()
+    Qt.callLater(function() { root.prioritizeBarControls() })
+  }
   Component.onDestruction: if (ytmusic) ytmusic.setUiVisible(surfaceKey, false)
 
   WidgetButton {
     id: button
     anchors.fill: parent
+    clip: true
     bar: root.bar
-    text: root.vertical ? root.barGlyph : root.barText
-    labelVisible: true
+    text: " "
+    labelVisible: false
     hasVisualContent: true
     keepSpace: true
-    fontSize: Style.font.body
-    active: root.ytmusic && root.ytmusic.playing
-    activeColor: button.foreground
-    tooltipText: root.ytmusic && root.ytmusic.hasMedia
-      ? root.ytmusic.title + (root.ytmusic.artist ? " — " + root.ytmusic.artist : "")
-      : (root.ytmusic && !root.ytmusic.accountConnected
-        ? "Set up YouTube Music" : "YouTube Music")
+    dimmed: !root.vertical && !root.playing
+    tooltipText: root.vertical ? "" : root.barTooltip
     fixedWidth: root.vertical ? root.barSize : -1
     fixedHeight: root.vertical ? Style.bar.statusSlot : -1
-    clip: true
-
-    onPressed: function(mouseButton) {
-      if (mouseButton === Qt.MiddleButton) {
-        if (root.ytmusic) root.ytmusic.togglePlayback()
-      } else {
-        root.toggle()
-      }
-    }
+    Accessible.role: Accessible.Button
+    Accessible.name: root.barTooltip
+    Accessible.description: root.playing
+      ? "Playing. Left click opens the player. Right click skips forward."
+      : "Left click opens the player. Hover for previous, play, and next."
+    onPressed: function(mouseButton) { root.controlBarPlayer(mouseButton) }
     onWheelMoved: function(delta) {
       if (!root.ytmusic) return
       if (delta > 0) root.ytmusic.previous()
       else if (delta < 0) root.ytmusic.next()
+    }
+
+    Rectangle {
+      anchors.left: parent.left
+      anchors.right: parent.right
+      anchors.top: parent.top
+      anchors.bottom: parent.bottom
+      anchors.topMargin: 2
+      anchors.bottomMargin: 2
+      z: -1
+      radius: height / 2
+      color: root.pillFill
+      border.width: Style.controlBorderWidth(false, root.barControlsVisible)
+      border.color: root.pillBorder
+      visible: !root.vertical
+
+      Behavior on color { ColorAnimation { duration: 120 } }
+      Behavior on border.color { ColorAnimation { duration: 120 } }
+    }
+
+    Column {
+      id: barVerticalControls
+      anchors.centerIn: parent
+      visible: root.vertical
+      spacing: Style.space(2)
+
+      WidgetButton {
+        id: barVerticalPreviousControl
+        bar: root.bar
+        text: "\u{f04ae}"
+        fontSize: Style.font.bodySmall
+        foreground: root.foreground
+        fixedWidth: root.barSize
+        fixedHeight: Style.space(24)
+        dimmed: !root.ytmusic || !root.ytmusic.playbackControllable
+        pressable: root.ytmusic && root.ytmusic.playbackControllable
+        tooltipText: Api.controlTooltip("Previous track", "Ctrl+Left")
+        Accessible.name: "Previous track"
+        onPressed: function(mouseButton) {
+          if (mouseButton === Qt.LeftButton && root.ytmusic) root.ytmusic.previous()
+        }
+      }
+
+      WidgetButton {
+        id: barVerticalPlayControl
+        bar: root.bar
+        text: root.barGlyph
+        fontSize: Style.font.bodySmall
+        foreground: root.foreground
+        fixedWidth: root.barSize
+        fixedHeight: Style.space(24)
+        tooltipText: root.barTooltip
+        Accessible.name: root.playing ? "Pause" : "Play"
+        onPressed: function(mouseButton) { root.controlBarPlayer(mouseButton) }
+      }
+
+      WidgetButton {
+        id: barVerticalNextControl
+        bar: root.bar
+        text: "\u{f04ad}"
+        fontSize: Style.font.bodySmall
+        foreground: root.foreground
+        fixedWidth: root.barSize
+        fixedHeight: Style.space(24)
+        dimmed: !root.ytmusic || !root.ytmusic.playbackControllable
+        pressable: root.ytmusic && root.ytmusic.playbackControllable
+        tooltipText: Api.controlTooltip("Next track", "Ctrl+Right")
+        Accessible.name: "Next track"
+        onPressed: function(mouseButton) {
+          if (mouseButton === Qt.LeftButton && root.ytmusic) root.ytmusic.next()
+        }
+      }
+    }
+
+    Item {
+      id: barContent
+      anchors.centerIn: parent
+      visible: !root.vertical
+      implicitWidth: Math.max(Style.space(78),
+        barGlyphText.width + Style.space(8) + barLabelClip.normalWidth)
+      width: implicitWidth
+      height: parent.height
+
+      WidgetButton {
+        id: barPreviousControl
+        bar: root.bar
+        text: "\u{f04ae}"
+        fontSize: Style.font.bodySmall
+        foreground: root.foreground
+        fixedWidth: Style.space(20)
+        fixedHeight: root.barSize
+        visible: !root.vertical
+        interactive: root.barControlsVisible
+        opacity: root.barControlsVisible
+          ? (root.ytmusic && root.ytmusic.playbackControllable ? 1 : 0.45) : 0
+        pressable: root.ytmusic && root.ytmusic.playbackControllable
+        tooltipText: Api.controlTooltip("Previous track", "Ctrl+Left")
+        Accessible.name: "Previous track"
+        x: 0
+        z: 1
+        anchors.verticalCenter: parent.verticalCenter
+        onTooltipHoveredChanged: root.syncBarControlsVisibility()
+        onPressed: function(mouseButton) {
+          if (mouseButton === Qt.LeftButton && root.ytmusic) root.ytmusic.previous()
+        }
+      }
+
+      Text {
+        id: barGlyphText
+        anchors.verticalCenter: parent.verticalCenter
+        opacity: root.barControlsVisible ? 0 : 1
+        x: 0
+        width: Math.max(implicitWidth, Style.space(14))
+        horizontalAlignment: Text.AlignHCenter
+        text: root.barGlyph
+        color: root.foreground
+        font.family: root.bar ? root.bar.fontFamily : Style.font.family
+        font.pixelSize: Style.font.bodySmall
+        Accessible.ignored: true
+
+        Behavior on opacity { OpacityAnimator { duration: 120; easing.type: Easing.OutCubic } }
+      }
+
+      WidgetButton {
+        id: barPlayControl
+        bar: root.bar
+        text: root.barGlyph
+        fontSize: Style.font.bodySmall
+        foreground: root.foreground
+        fixedWidth: Style.space(20)
+        fixedHeight: root.barSize
+        visible: !root.vertical
+        interactive: root.barControlsVisible
+        opacity: root.barControlsVisible ? 1 : 0
+        tooltipText: Api.controlTooltip(root.playing ? "Pause" : "Play", "Space")
+        Accessible.name: root.playing ? "Pause" : "Play"
+        x: barPreviousControl.width + Style.space(6)
+        z: 1
+        anchors.verticalCenter: parent.verticalCenter
+        onTooltipHoveredChanged: root.syncBarControlsVisibility()
+        onPressed: function(mouseButton) {
+          if (mouseButton === Qt.LeftButton && root.ytmusic)
+            root.ytmusic.togglePlayback()
+          else root.controlBarPlayer(mouseButton)
+        }
+      }
+
+      WidgetButton {
+        id: barNextControl
+        bar: root.bar
+        text: "\u{f04ad}"
+        fontSize: Style.font.bodySmall
+        foreground: root.foreground
+        fixedWidth: Style.space(20)
+        fixedHeight: root.barSize
+        visible: !root.vertical
+        interactive: root.barControlsVisible
+        opacity: root.barControlsVisible
+          ? (root.ytmusic && root.ytmusic.playbackControllable ? 1 : 0.45) : 0
+        pressable: root.ytmusic && root.ytmusic.playbackControllable
+        tooltipText: Api.controlTooltip("Next track", "Ctrl+Right")
+        Accessible.name: "Next track"
+        x: barPlayControl.x + barPlayControl.width + Style.space(6)
+        z: 1
+        anchors.verticalCenter: parent.verticalCenter
+        onTooltipHoveredChanged: root.syncBarControlsVisibility()
+        onPressed: function(mouseButton) {
+          if (mouseButton === Qt.LeftButton && root.ytmusic) root.ytmusic.next()
+        }
+      }
+
+      Item {
+        id: barLabelClip
+        readonly property real normalWidth: Math.min(root.maxLabelWidth,
+          Math.max(Style.space(72), barLabelText.implicitWidth))
+        x: root.barControlsVisible
+          ? barNextControl.x + barNextControl.width + Style.space(6)
+          : barGlyphText.x + barGlyphText.width + Style.space(8)
+        width: root.barControlsVisible
+          ? Math.max(0, parent.width - x)
+          : Math.min(normalWidth, parent.width - x)
+        height: barGlyphText.implicitHeight
+        clip: true
+        anchors.verticalCenter: parent.verticalCenter
+        readonly property real overflow: Math.max(0, barLabelText.implicitWidth - width)
+
+        Text {
+          id: barLabelText
+          anchors.verticalCenter: parent.verticalCenter
+          text: root.barLabel || "YouTube Music"
+          color: root.foreground
+          font.family: root.bar ? root.bar.fontFamily : Style.font.family
+          font.pixelSize: Style.font.bodySmall
+          renderType: Text.NativeRendering
+          Accessible.ignored: true
+        }
+
+        SequentialAnimation {
+          id: barMarquee
+          PauseAnimation { duration: 650 }
+          NumberAnimation {
+            target: barLabelText
+            property: "x"
+            from: 0
+            to: -barLabelClip.overflow
+            duration: Math.max(1600, barLabelClip.overflow * 24)
+            easing.type: Easing.InOutSine
+          }
+          PauseAnimation { duration: 900 }
+          NumberAnimation {
+            target: barLabelText
+            property: "x"
+            from: -barLabelClip.overflow
+            to: 0
+            duration: Math.max(1200, barLabelClip.overflow * 18)
+            easing.type: Easing.InOutSine
+          }
+        }
+
+        Rectangle {
+          anchors.right: parent.right
+          anchors.verticalCenter: parent.verticalCenter
+          width: Math.min(Style.space(24), parent.width)
+          height: parent.height
+          visible: parent.width > 0
+          gradient: Gradient {
+            orientation: Gradient.Horizontal
+            GradientStop { position: 0; color: Qt.rgba(root.pillFill.r, root.pillFill.g, root.pillFill.b, 0) }
+            GradientStop { position: 1; color: root.pillFill }
+          }
+        }
+      }
     }
   }
 
@@ -595,6 +903,10 @@ BarWidget {
               asynchronous: true
               cache: true
               visible: status === Image.Ready
+              Accessible.role: Accessible.Graphic
+              Accessible.name: Api.artworkAltText(
+                root.ytmusic ? root.ytmusic.title : "",
+                root.ytmusic ? root.ytmusic.artist : "")
             }
 
             Text {
@@ -630,7 +942,7 @@ BarWidget {
                 elide: Text.ElideRight
               }
 
-              Button {
+              Chicklet {
                 id: barCurrentTrackLikeButton
                 visible: root.ytmusic && !!root.ytmusic.currentTrackItem
                 anchors.verticalCenter: parent.verticalCenter
@@ -640,12 +952,13 @@ BarWidget {
                 foreground: root.foreground
                 selected: root.ytmusic && root.ytmusic.currentTrackSaved
                 hasCursor: root.miniCursorActive && root.miniCursor === "like"
-                enabled: root.ytmusic && root.ytmusic.currentTrackSaveAvailable
-                horizontalPadding: Style.space(4)
-                verticalPadding: Style.space(2)
-                tooltipText: root.ytmusic && root.ytmusic.currentTrackSaved
-                  ? "Remove like" : "Like this song"
-                onClicked: if (root.ytmusic) root.ytmusic.toggleCurrentTrackSaved()
+                enabled: root.ytmusic && !!root.ytmusic.currentTrackId
+                chickletSize: Style.space(30)
+                tooltipText: root.ytmusic && !root.ytmusic.accountConnected
+                  ? "Sign in to like"
+                  : (root.ytmusic && root.ytmusic.currentTrackSaved
+                    ? "Remove like" : "Like this song")
+                onClicked: root.likeCurrentTrack()
                 onHovered: function(on) { if (on) root.setMiniCursor("like") }
               }
             }
@@ -719,7 +1032,7 @@ BarWidget {
           spacing: Style.space(5)
           visible: !root.lyricsInstallPromptVisible
 
-          Button {
+          Chicklet {
             iconText: "󰒟"
             foreground: root.foreground
             selected: root.ytmusic && root.ytmusic.shuffle
@@ -729,7 +1042,7 @@ BarWidget {
             onClicked: if (root.ytmusic) root.ytmusic.setShuffle(!root.ytmusic.shuffle)
             onHovered: function(on) { if (on) root.setMiniCursor("shuffle") }
           }
-          Button {
+          Chicklet {
             iconText: "󰒮"
             foreground: root.foreground
             hasCursor: root.miniCursorActive && root.miniCursor === "previous"
@@ -738,9 +1051,10 @@ BarWidget {
             onClicked: if (root.ytmusic) root.ytmusic.previous()
             onHovered: function(on) { if (on) root.setMiniCursor("previous") }
           }
-          Button {
+          Chicklet {
             iconText: root.ytmusic && root.ytmusic.playing ? "󰏤" : "󰐊"
             iconSize: Style.font.iconLarge
+            chickletSize: Style.space(38)
             foreground: root.foreground
             hasCursor: root.miniCursorActive && root.miniCursor === "play"
             tooltipText: (root.ytmusic && root.ytmusic.playing ? "Pause" : "Play") + " · Space"
@@ -748,7 +1062,7 @@ BarWidget {
             onClicked: if (root.ytmusic) root.ytmusic.togglePlayback()
             onHovered: function(on) { if (on) root.setMiniCursor("play") }
           }
-          Button {
+          Chicklet {
             iconText: "󰒭"
             foreground: root.foreground
             hasCursor: root.miniCursorActive && root.miniCursor === "next"
@@ -757,7 +1071,7 @@ BarWidget {
             onClicked: if (root.ytmusic) root.ytmusic.next()
             onHovered: function(on) { if (on) root.setMiniCursor("next") }
           }
-          Button {
+          Chicklet {
             iconText: root.ytmusic && root.ytmusic.repeatMode === "track" ? "󰑘" : "󰑖"
             foreground: root.foreground
             selected: root.ytmusic && root.ytmusic.repeatMode !== "off"
@@ -768,7 +1082,7 @@ BarWidget {
             onClicked: if (root.ytmusic) root.ytmusic.cycleRepeat()
             onHovered: function(on) { if (on) root.setMiniCursor("repeat") }
           }
-          Button {
+          Chicklet {
             iconText: "󰎈"
             foreground: root.foreground
             hasCursor: root.miniCursorActive && root.miniCursor === "lyrics"
@@ -784,27 +1098,52 @@ BarWidget {
           spacing: Style.space(8)
           visible: !root.lyricsInstallPromptVisible && root.ytmusic && root.ytmusic.hasPlayer
 
-          Text {
-            anchors.verticalCenter: parent.verticalCenter
-            text: root.ytmusic && root.ytmusic.volume <= 0.001 ? "󰝟" : "󰕾"
-            color: root.foreground
-            font.family: root.bar ? root.bar.fontFamily : Style.font.family
-            font.pixelSize: Style.font.icon
+          Chicklet {
+            iconText: root.ytmusic && root.ytmusic.volume <= 0.001 ? "󰝟" : "󰕾"
+            foreground: root.foreground
+            hasCursor: root.miniCursorActive && root.miniCursor === "volume"
+            tooltipText: Api.controlTooltip(root.ytmusic
+              && root.ytmusic.volume <= 0.001 ? "Unmute" : "Mute", "M")
+            onClicked: root.toggleMute()
+            onHovered: function(on) { if (on) root.setMiniCursor("volume") }
           }
 
-          PlaybackSlider {
-            width: parent.width - Style.space(34)
+          Item {
+            width: Math.max(40, parent.width - Style.space(88))
+            height: Style.space(22)
             anchors.verticalCenter: parent.verticalCenter
-            bar: root.bar
-            minimum: 0
-            maximum: 1
-            step: 0.05
-            sourceValue: root.ytmusic ? root.ytmusic.volume : 0
-            contextKey: "volume"
-            enabled: root.ytmusic && root.ytmusic.volumeSupported
-            onCommitted: function(value) {
-              if (root.ytmusic) root.ytmusic.setVolume(value)
+            PlaybackSlider {
+              anchors.fill: parent
+              anchors.leftMargin: Math.round(knobSize / 2)
+              anchors.rightMargin: Math.round(knobSize / 2)
+              bar: root.bar
+              minimum: 0
+              maximum: 1
+              step: 0.05
+              sourceValue: root.ytmusic ? root.ytmusic.volume : 0.8
+              contextKey: "volume"
+              enabled: root.ytmusic && root.ytmusic.volumeSupported
+              Accessible.role: Accessible.Slider
+              Accessible.name: "Volume " + Api.volumeCaption(sourceValue)
+              onCommitted: function(value) {
+                if (root.ytmusic) {
+                  if (Api.shouldRememberVolume(value)) root.volumeBeforeMute = value
+                  root.ytmusic.setVolume(value)
+                }
+              }
             }
+          }
+
+          Text {
+            anchors.verticalCenter: parent.verticalCenter
+            text: Api.volumeCaption(root.ytmusic ? root.ytmusic.volume : 0.8)
+            color: root.foreground
+            font.family: root.bar ? root.bar.fontFamily : Style.font.family
+            font.pixelSize: Style.font.caption
+            font.bold: true
+            width: Style.space(40)
+            horizontalAlignment: Text.AlignRight
+            Accessible.ignored: true
           }
         }
 
@@ -818,13 +1157,15 @@ BarWidget {
           spacing: Style.space(6)
           visible: !root.lyricsInstallPromptVisible
 
-          TextField {
+          RoundedField {
             id: miniSearchField
             width: parent.width
             height: Style.space(36)
             foreground: root.foreground
             placeholderText: "Search songs to queue"
             text: root.miniSearchText
+            Accessible.name: "Search songs to queue"
+            Accessible.description: "Slash or Ctrl+K. Queue button adds the song, click plays it."
             onTextEdited: root.noteMiniSearch(text)
             onTextChanged: root.noteMiniSearch(text)
             onAccepted: root.runMiniSearch()
@@ -883,12 +1224,14 @@ BarWidget {
 
           Button {
             id: openButton
-            text: "Open"
+            text: root.ytmusic && Api.isSignInError(root.ytmusic.lastError)
+              ? "Sign in" : "Open"
             iconText: "󰏋"
             foreground: root.foreground
             hasCursor: root.miniCursorActive && root.miniCursor === "open"
-            tooltipText: "Open full player · O"
-            onClicked: root.openFullPanel()
+            tooltipText: root.ytmusic && Api.isSignInError(root.ytmusic.lastError)
+              ? "Sign in to YouTube Music" : "Open full player · O"
+            onClicked: root.openSignInOrPlayer()
             onHovered: function(on) { if (on) root.setMiniCursor("open") }
           }
         }
@@ -929,6 +1272,8 @@ BarWidget {
             foreground: root.foreground
             focusable: true
             hasCursor: root.miniCursorActive && root.miniCursor === "help-close"
+            tooltipText: "Close shortcut reference"
+            Accessible.name: "Close shortcut reference"
             onClicked: root.toggleMiniShortcutHelp()
           }
         }

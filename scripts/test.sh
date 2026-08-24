@@ -22,7 +22,10 @@ if command -v qmllint >/dev/null 2>&1; then
   qmllint -I /usr/share/omarchy/shell Api.js \
     ArtistLinks.qml MediaByline.qml MediaRow.qml MediaCollection.qml \
     PlaybackSlider.qml FastScrollHandler.qml LyricsInstallPrompt.qml \
-    BackendClient.qml DaemonManager.qml Service.qml BarWidget.qml Panel.qml
+    SidebarItem.qml RoundedField.qml Chicklet.qml BackendClient.qml \
+    DaemonManager.qml \
+    Service.qml \
+    BarWidget.qml Panel.qml
 fi
 
 qml_test_runner=/usr/lib/qt6/bin/qmltestrunner

@@ -1,6 +1,7 @@
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import qs.Commons
 
 import "Api.js" as Api
 
@@ -90,8 +91,8 @@ Item {
   readonly property bool currentArtistContextAvailable: currentArtists.length > 0
     && !!(currentArtists[0] && currentArtists[0].id)
   readonly property var currentAlbumItem: currentTrackItem ? currentTrackItem.albumItem : null
-  readonly property real volume: backendState
-    ? Math.max(0, Math.min(1, (Number(backendState.volume) || 0) / 100)) : 0.8
+  readonly property real volume: Api.unitVolume(backendState
+    ? backendState.volume : undefined)
   readonly property bool volumeSupported: hasPlayer
   readonly property bool shuffle: backendState && backendState.shuffle === true
   readonly property string repeatMode: backendState
@@ -141,6 +142,7 @@ Item {
   property string lastError: ""
   property string statusMessage: ""
   property var homeShelves: []
+  readonly property int homeShelfCount: Array.isArray(homeShelves) ? homeShelves.length : 0
   property var history: []
   property var liked: []
   property var playlists: []
@@ -164,6 +166,7 @@ Item {
   property bool sleepActive: backendState && backendState.sleep_active === true
 
   signal operationFailed(string reason)
+  signal signInRequested(string reason)
   signal lyricsPluginPromptRequested(string surface, string availability)
   signal lyricsPluginOpened(string surface)
 
@@ -246,9 +249,11 @@ Item {
 
   function fail(reason) {
     statusClearTimer.stop()
-    lastError = Api.redact(String(reason || "YouTube Music operation failed"))
+    var text = Api.redact(String(reason || "YouTube Music operation failed"))
+    lastError = Api.isSignInError(text) ? Api.signInErrorMessage(text) : text
     statusMessage = ""
     operationFailed(lastError)
+    if (Api.isSignInError(lastError)) signInRequested(lastError)
   }
 
   function succeed(message) {
@@ -266,6 +271,8 @@ Item {
     if (state.error) lastError = Api.redact(String(state.error))
     // A new resolve is under way, so a previous failure is no longer current.
     else if (state.resolving === true) lastError = ""
+    if (Array.isArray(state.play_history))
+      history = Api.mergeHistory(state.play_history, history)
     pendingSeek = null
   }
 
@@ -324,7 +331,9 @@ Item {
           return
         }
         lastError = ""
-        if (result && typeof result === "object") root.applyBackendState(result)
+        // Catalog payloads (home, history, like) must not replace playback state.
+        // Doing that wipes the current track and can leave Home empty.
+        if (Api.isPlaybackState(result)) root.applyBackendState(result)
         if (successMessage) root.succeed(successMessage)
         if (typeof done === "function") done(true, result)
       })
@@ -391,7 +400,6 @@ Item {
 
   function clearData() {
     homeShelves = []
-    history = []
     liked = []
     playlists = []
     librarySongs = []
@@ -493,6 +501,11 @@ Item {
   function toggleSaved(item) {
     var videoId = Api.videoIdOf(item) || currentTrackId
     if (!videoId) return
+    if (!accountConnected) {
+      fail("Sign in to like songs")
+      login()
+      return
+    }
     var liked = !(item && item.liked === true)
     if (!item && currentTrackItem) liked = !currentTrackSaved
     currentTrackSaveBusy = true
@@ -574,25 +587,57 @@ Item {
 
   function cancelSearch() {}
 
+  function homeShelfAt(index) {
+    var rows = homeShelves || []
+    var i = Math.floor(Number(index) || 0)
+    if (i < 0 || i >= rows.length) return null
+    return rows[i]
+  }
+
   function openView(view, force) {
-    if (view === "home") loadHome(force)
+    if (view === "home") loadHome(!!force || homeShelfCount === 0, !!force)
+    else if (view === "history") loadHistory()
     else if (view === "library") loadLibrary(libraryType, false, force)
     else if (view === "playlists") loadPlaylists()
     else if (view === "search" && searchQuery) search(searchQuery)
     else if (view === "queue") {}
   }
 
-  function refreshView(view) {
-    openView(view, true)
+  function loadHistory() {
+    command("browse", { view: "history" }, "", function(ok, result) {
+      if (ok && result) root.history = result.items || root.history
+    })
   }
 
-  function loadHome(force) {
+  function currentTrackUrl() {
+    return Api.trackShareUrl(currentTrackItem) || Api.watchUrl(currentTrackId)
+  }
+
+  function copyTrackLink(item) {
+    var url = Api.trackShareUrl(item) || currentTrackUrl()
+    if (!url) {
+      fail("Nothing to share")
+      return
+    }
+    Quickshell.execDetached(["bash", "-c", "printf %s " + Util.shellQuote(url) + " | wl-copy"])
+    succeed("Copied link")
+  }
+
+  function refreshView(view) {
+    if (view === "home") loadHome(true, true)
+    else openView(view, true)
+  }
+
+  function loadHome(force, bypassCache) {
     if (homeLoading && !force) return
     homeLoading = true
-    command("browse", { view: "home" }, "", function(ok, result) {
+    command("browse", { view: "home", force: !!bypassCache }, "", function(ok, result) {
       root.homeLoading = false
-      if (!ok || !result) return
-      root.homeShelves = result.home || []
+      if (!ok || !result) {
+        if (force) root.homeShelves = []
+        return
+      }
+      root.homeShelves = Api.arrayValues(result.home)
     })
     command("browse", { view: "history" }, "", function(ok, result) {
       if (ok && result) root.history = result.items || []

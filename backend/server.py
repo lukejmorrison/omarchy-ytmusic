@@ -20,8 +20,9 @@ if str(HERE) not in sys.path:
 
 import auth
 import catalog
+import play_history
 import protocol
-from catalog import Catalog, CatalogError
+from catalog import AuthRequired, Catalog, CatalogError
 from player import PlayerError, QueuePlayer
 from protocol import (
     BACKEND_VERSION,
@@ -81,7 +82,9 @@ class Backend:
             runtime_dir(),
             on_change=self._on_player_change,
             catalog_radio=self._radio_tracks,
+            on_played=self._remember_play,
         )
+        self.local_history = play_history.load()
         self._last_broadcast = 0.0
 
     def start_catalog(self) -> None:
@@ -142,6 +145,7 @@ class Backend:
             "quality_kbps": self.quality_kbps,
             "generation": self.generation,
             "error": self.error or self.player.error,
+            "play_history": list(self.local_history),
         }
 
     def broadcast(self) -> None:
@@ -175,6 +179,9 @@ class Backend:
         with self._catalog_lock:
             return self.catalog.watch_playlist(video_id)
 
+    def _remember_play(self, item: dict) -> None:
+        self.local_history = play_history.remember(item, self.local_history)
+
     def handle(self, message: dict[str, Any]) -> dict[str, Any]:
         version = message.get("v", PROTOCOL_VERSION)
         request_id = message.get("id")
@@ -185,6 +192,9 @@ class Backend:
         try:
             result = self.dispatch(command, message)
             return response(request_id, True, result)
+        except AuthRequired as exc:
+            self._invalidate_session()
+            return response(request_id, False, code=ERROR_AUTH, message=str(exc))
         except AuthError as exc:
             return response(request_id, False, code=ERROR_AUTH, message=str(exc))
         except CatalogError as exc:
@@ -264,7 +274,10 @@ class Backend:
                 int(message.get("limit") or 24),
             )
         if command == "browse":
-            return self.browse(str(message.get("view") or "home"))
+            return self.browse(
+                str(message.get("view") or "home"),
+                force=bool(message.get("force")),
+            )
         if command == "get_playlist":
             return self.require_catalog().playlist(str(message.get("id") or ""))
         if command == "get_album":
@@ -338,13 +351,14 @@ class Backend:
         self.broadcast()
         return self.state()
 
-    def browse(self, view: str) -> dict[str, Any]:
+    def browse(self, view: str, force: bool = False) -> dict[str, Any]:
         cat = self.require_catalog()
         with self._catalog_lock:
             if view == "home":
-                return {"home": cat.home(), "signed_in": self.signed_in}
+                return {"home": cat.home(force=force), "signed_in": self.signed_in}
             if view == "history":
-                return {"items": cat.history()}
+                remote = cat.history() if self.signed_in else []
+                return {"items": play_history.merge(self.local_history, remote)}
             if view == "liked":
                 return {"items": cat.liked()}
             if view == "playlists":
@@ -369,12 +383,25 @@ class Backend:
     def like(self, video_id: str, liked: bool) -> dict[str, Any]:
         if not video_id:
             raise ValueError("video_id is required")
-        self.require_catalog().rate_song(video_id, liked)
+        if not self.signed_in:
+            raise AuthError("Sign in to like songs")
+        try:
+            self.require_catalog().rate_song(video_id, liked)
+        except AuthRequired as exc:
+            self._invalidate_session()
+            raise AuthError(str(exc)) from exc
         current = self.player.current
         if current and current.get("videoId") == video_id:
             current["liked"] = liked
         self.broadcast()
         return {"liked": liked}
+
+    def _invalidate_session(self) -> None:
+        if not self.signed_in and not self.account_name:
+            return
+        self.signed_in = False
+        self.account_name = ""
+        self.broadcast()
 
     def load(self, message: dict[str, Any]) -> dict[str, Any]:
         items = message.get("items")

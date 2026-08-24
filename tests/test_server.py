@@ -12,7 +12,7 @@ from unittest import mock
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "backend"))
 
 import player  # noqa: E402
-from server import Backend, idle_should_exit  # noqa: E402
+from server import AuthError, Backend, idle_should_exit  # noqa: E402
 
 
 class IdleWatchTests(unittest.TestCase):
@@ -77,6 +77,27 @@ class StreamCacheWarmUpTests(unittest.TestCase):
         self.assertIs(self.backend.state()["resolving"], False)
         self.backend.player.resolving = True
         self.assertIs(self.backend.state()["resolving"], True)
+
+
+class LikeAuthTests(unittest.TestCase):
+    def setUp(self):
+        self._runtime = tempfile.TemporaryDirectory()
+        self._previous = os.environ.get("XDG_RUNTIME_DIR")
+        os.environ["XDG_RUNTIME_DIR"] = self._runtime.name
+        self.backend = Backend(Path(self._runtime.name) / "absent.json")
+
+    def tearDown(self):
+        if self._previous is None:
+            os.environ.pop("XDG_RUNTIME_DIR", None)
+        else:
+            os.environ["XDG_RUNTIME_DIR"] = self._previous
+        self._runtime.cleanup()
+
+    def test_like_without_session_asks_to_sign_in(self):
+        self.backend.signed_in = False
+        with self.assertRaises(AuthError) as raised:
+            self.backend.like("abcdefghijk", True)
+        self.assertEqual(str(raised.exception), "Sign in to like songs")
 
 
 if __name__ == "__main__":

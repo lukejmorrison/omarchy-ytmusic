@@ -8,6 +8,49 @@ function clampUnit(value) {
   return Math.max(0, Math.min(1, Number(value) || 0))
 }
 
+function unitVolume(value) {
+  if (value === undefined || value === null || value === "") return 0.8
+  var n = Number(value)
+  if (!isFinite(n)) return 0.8
+  if (n > 1) return clampUnit(n / 100)
+  return clampUnit(n)
+}
+
+function volumePercent(value) {
+  return Math.round(unitVolume(value) * 100)
+}
+
+function volumeCaption(value) {
+  var percent = volumePercent(value)
+  return percent <= 0 ? "Muted" : (percent + "%")
+}
+
+function controlTooltip(label, keys) {
+  var name = String(label || "").trim()
+  var shortcut = String(keys || "").trim()
+  if (!shortcut) return name
+  if (!name) return shortcut
+  return name + " · " + shortcut
+}
+
+function playerHintRows() {
+  return [
+    { keys: "Space", action: "Play or pause" },
+    { keys: "Ctrl+← / →", action: "Previous or next" },
+    { keys: "L", action: "Like" },
+    { keys: "Q", action: "Add to queue" },
+    { keys: "/", action: "Search" }
+  ]
+}
+
+function artworkAltText(title, artist) {
+  var name = String(title || "").trim()
+  var by = String(artist || "").trim()
+  if (name && by) return "Album artwork for " + name + " by " + by
+  if (name) return "Album artwork for " + name
+  return "Album artwork"
+}
+
 function shallowCopy(value) {
   var copy = ({})
   if (!value || typeof value !== "object" || Array.isArray(value)) return copy
@@ -133,6 +176,60 @@ function redact(value) {
   text = text.replace(/(authorization\s*:\s*)[^\s]+/ig, "$1<redacted>")
   text = text.replace(/(SAPISIDHASH\s+)[^\s]+/ig, "$1<redacted>")
   return text
+}
+
+function isSignInError(value) {
+  var text = String(value || "").toLowerCase()
+  if (text === "") return false
+  return text.indexOf("401") >= 0
+    || text.indexOf("unauthorized") >= 0
+    || text.indexOf("must be signed in") >= 0
+    || text.indexOf("sign in to ") >= 0
+    || text.indexOf("not logged in") >= 0
+}
+
+function signInErrorMessage(value, action) {
+  if (!isSignInError(value)) return String(value || "")
+  var task = String(action || "like songs").trim() || "like songs"
+  return "Sign in to " + task
+}
+
+function trackVideoId(item) {
+  if (!item || typeof item !== "object") return ""
+  return String(item.videoId || item.id || "").trim()
+}
+
+function watchUrl(videoId) {
+  var id = String(videoId || "").trim()
+  return id ? "https://music.youtube.com/watch?v=" + id : ""
+}
+
+function trackShareUrl(item) {
+  if (!item || typeof item !== "object") return ""
+  var url = String(item.externalUrl || "").trim()
+  if (url) return url
+  return watchUrl(trackVideoId(item))
+}
+
+function isPlaybackState(result) {
+  return !!result && typeof result === "object"
+    && result.home === undefined
+    && (result.lifecycle !== undefined || result.position_ms !== undefined)
+}
+
+function mergeHistory(local, remote) {
+  var seen = {}
+  var out = []
+  var rows = arrayValues(local).concat(arrayValues(remote))
+  for (var i = 0; i < rows.length; i++) {
+    var row = rows[i]
+    var id = trackVideoId(row)
+    if (!id || seen[id]) continue
+    seen[id] = true
+    out.push(row)
+    if (out.length >= 80) break
+  }
+  return out
 }
 
 function millisecondsToClock(milliseconds) {
