@@ -44,6 +44,7 @@ Item {
   property var contextItem: null
   property var contextSourceItems: []
   property string newPlaylistName: ""
+  property var trackDragItem: null
 
   readonly property string pluginId: manifest && manifest.id
     ? String(manifest.id) : "wizwam.ytmusic"
@@ -293,6 +294,20 @@ Item {
     mediaContextMenu.y = Math.max(Style.space(6), Math.min(
       window.height - mediaContextMenu.height - Style.space(6), Number(sceneY) || 0))
     mediaContextMenu.open()
+  }
+
+  function beginTrackDrag(item) {
+    trackDragItem = item || null
+  }
+
+  function finishTrackDrag() {
+    trackDragItem = null
+  }
+
+  function dropTrackOnPlaylist(playlist) {
+    if (!trackDragItem || !service || !playlist) return
+    service.addToPlaylist(playlist, trackDragItem)
+    finishTrackDrag()
   }
 
   function pageTitle() {
@@ -669,6 +684,7 @@ Item {
           { keys: "M", action: "Mute" },
           { keys: "Ctrl+S / Ctrl+R", action: "Shuffle / repeat" },
           { keys: "Ctrl+Shift+L", action: "Lyrics" },
+          { keys: "E", action: "Cycle EQ preset" },
           { keys: "Alt+Left", action: "Back" },
           { keys: "Ctrl+,", action: "Settings" },
           { keys: "Esc", action: "Close popups, then the player" }
@@ -843,10 +859,13 @@ Item {
         height: Style.space(220)
         service: root.service
         sourceItems: root.service ? root.service.history : []
+        allowTrackDrag: root.accountConnected
         showFilter: false
         showSort: false
         emptyMessage: "No recent tracks yet."
         visible: (root.service ? root.service.history : []).length > 0
+        onTrackDragStarted: function(item) { root.beginTrackDrag(item) }
+        onTrackDragFinished: function(item) { root.finishTrackDrag() }
         onActivated: function(item, items) { root.activateMedia(item, items, "") }
         onOpened: function(item) { root.openItem(item) }
         onQueued: function(item) { if (root.service) root.service.queueItem(item) }
@@ -876,9 +895,12 @@ Item {
             height: Style.space(240)
             service: root.service
             sourceItems: shelf && shelf.tracks ? shelf.tracks : []
+            allowTrackDrag: root.accountConnected
             showFilter: false
             showSort: false
             emptyMessage: ""
+            onTrackDragStarted: function(item) { root.beginTrackDrag(item) }
+            onTrackDragFinished: function(item) { root.finishTrackDrag() }
             onActivated: function(item, items) { root.activateMedia(item, items, "") }
             onOpened: function(item) { root.openItem(item) }
             onQueued: function(item) { if (root.service) root.service.queueItem(item) }
@@ -914,7 +936,10 @@ Item {
     MediaCollection {
       service: root.service
       sourceItems: root.service ? root.service.history : []
+      allowTrackDrag: root.accountConnected
       emptyMessage: "Play a song to build history on this computer."
+      onTrackDragStarted: function(item) { root.beginTrackDrag(item) }
+      onTrackDragFinished: function(item) { root.finishTrackDrag() }
       onActivated: function(item, items) { root.activateMedia(item, items, "") }
       onOpened: function(item) { root.openItem(item) }
       onQueued: function(item) { if (root.service) root.service.queueItem(item) }
@@ -934,6 +959,7 @@ Item {
     MediaCollection {
       service: root.service
       sourceItems: root.service ? root.service.searchResults : []
+      allowTrackDrag: root.accountConnected
       loading: root.service && root.service.searchLoading
       emptyMessage: root.searchText.trim() === ""
         ? "Search YouTube Music." : "No matching songs."
@@ -948,6 +974,8 @@ Item {
       onContextRequested: function(item, x, y, index, items) {
         root.openMediaContext(item, x, y, items)
       }
+      onTrackDragStarted: function(item) { root.beginTrackDrag(item) }
+      onTrackDragFinished: function(item) { root.finishTrackDrag() }
     }
   }
 
@@ -980,6 +1008,7 @@ Item {
         height: Math.max(80, parent.height - Style.space(48))
         service: root.service
         sourceItems: root.service ? root.service.libraryItems() : []
+        allowTrackDrag: root.accountConnected
         filterText: root.libraryFilter
         sortKey: root.librarySort
         loading: root.service && root.service.libraryLoading
@@ -1001,6 +1030,8 @@ Item {
           root.libraryFilter = filterText
           root.librarySort = sortKey
         }
+        onTrackDragStarted: function(item) { root.beginTrackDrag(item) }
+        onTrackDragFinished: function(item) { root.finishTrackDrag() }
       }
     }
   }
@@ -1034,19 +1065,20 @@ Item {
       Row {
         width: parent.width
         spacing: Style.space(12)
-        BorderSurface {
+        Artwork {
           width: Style.space(92)
           height: width
-          radius: Style.cornerRadius
-          color: Style.normalFillFor(root.foreground, root.accent)
-          Image {
-            anchors.fill: parent
-            anchors.margins: Style.space(3)
-            source: root.service && root.service.detailItem
-              ? (root.service.detailItem.imageUrl || "") : ""
-            fillMode: Image.PreserveAspectFit
-            asynchronous: true
-          }
+          radius: root.areaRadius
+          foreground: root.foreground
+          accent: root.accent
+          source: root.service && root.service.detailItem
+            ? (root.service.detailItem.imageUrl || "") : ""
+          sourceSize: 184
+          altText: Api.artworkAltText(
+            root.service && root.service.detailItem
+              ? root.service.detailItem.name : "",
+            root.service && root.service.detailItem
+              ? root.service.detailItem.subtitle : "")
         }
         Column {
           width: parent.width - Style.space(104)
@@ -1088,6 +1120,7 @@ Item {
         height: Math.max(80, parent.height - Style.space(130))
         service: root.service
         sourceItems: root.service ? root.service.detailTracks : []
+        allowTrackDrag: root.accountConnected
         filterText: root.detailFilter
         sortKey: root.detailSort
         loading: root.service && root.service.detailLoading
@@ -1108,6 +1141,8 @@ Item {
           root.detailFilter = filterText
           root.detailSort = sortKey
         }
+        onTrackDragStarted: function(item) { root.beginTrackDrag(item) }
+        onTrackDragFinished: function(item) { root.finishTrackDrag() }
       }
     }
   }
@@ -1119,13 +1154,17 @@ Item {
       sourceItems: root.service && root.service.backendState
         ? (root.service.backendState.queue || []) : []
       filterText: root.queueFilter
-      emptyMessage: "The queue is empty."
+      allowReorder: true
+      emptyMessage: "The queue is empty. Drag songs here from search or your library."
       onActivated: function(item, items) { root.activateMedia(item, items, "") }
       onOpened: function(item) { root.openItem(item) }
       onQueued: function(item) { if (root.service) root.service.queueItem(item) }
       onSaveToggled: function(item) { if (root.service) root.service.toggleSaved(item) }
       onContextRequested: function(item, x, y, index, items) {
         root.openMediaContext(item, x, y, items)
+      }
+      onReorderRequested: function(sourceIndex, destinationIndex) {
+        if (root.service) root.service.reorderQueue(sourceIndex, destinationIndex)
       }
       onViewStateChanged: function(filterText) { root.queueFilter = filterText }
     }
@@ -1339,6 +1378,11 @@ Item {
         onActivated: root.adjustVolume(-0.05)
       }
       Shortcut {
+        sequence: "E"
+        enabled: !root.shortcutsBlocked && !root.textInputFocused() && root.service
+        onActivated: root.service.cycleEqPreset()
+      }
+      Shortcut {
         sequence: "Ctrl+/"
         enabled: !root.textInputFocused()
         onActivated: root.toggleShortcutHelp()
@@ -1530,22 +1574,39 @@ Item {
               model: root.service ? root.service.playlists : []
               clip: true
               spacing: Style.space(1)
-              delegate: Button {
+              delegate: Item {
                 required property var modelData
                 width: ListView.view.width
-                text: modelData.name || "Playlist"
-                iconText: "󰲸"
-                foreground: root.foreground
-                leftAlign: true
-                tooltipText: modelData.name || "Playlist"
-                Accessible.name: modelData.name || "Playlist"
-                selected: root.currentTab === "detail" && root.service
-                  && root.service.selectedPlaylist
-                  && root.service.selectedPlaylist.id === modelData.id
-                onClicked: {
-                  root.chooseTab("playlists")
-                  if (root.service) root.service.openPlaylist(modelData)
-                  root.currentTab = "detail"
+                implicitHeight: playlistShortcutButton.implicitHeight
+                height: implicitHeight
+
+                Button {
+                  id: playlistShortcutButton
+                  width: parent.width
+                  text: modelData.name || "Playlist"
+                  iconText: "󰲸"
+                  foreground: root.foreground
+                  leftAlign: true
+                  selected: playlistDropArea.containsDrag
+                    || (root.currentTab === "detail" && root.service
+                      && root.service.selectedPlaylist
+                      && root.service.selectedPlaylist.id === modelData.id)
+                  tooltipText: root.trackDragItem
+                    ? ("Drop to add to " + (modelData.name || "playlist"))
+                    : (modelData.name || "Playlist")
+                  Accessible.name: modelData.name || "Playlist"
+                  onClicked: {
+                    root.chooseTab("playlists")
+                    if (root.service) root.service.openPlaylist(modelData)
+                    root.currentTab = "detail"
+                  }
+                }
+
+                DropArea {
+                  id: playlistDropArea
+                  anchors.fill: parent
+                  enabled: !!root.trackDragItem
+                  onDropped: root.dropTrackOnPlaylist(modelData)
                 }
               }
             }
@@ -1761,7 +1822,7 @@ Item {
           anchors.left: parent.left
           anchors.right: parent.right
           anchors.bottom: parent.bottom
-          height: visible ? Style.space(root.compactHeight ? 118 : 148) : 0
+          height: visible ? Style.space(root.compactHeight ? 132 : (root.mediumWidth ? 168 : 188)) : 0
           radius: root.areaRadius
           color: Style.normalFillFor(root.foreground, root.accent)
           borderSpec: Border.none()
@@ -1781,24 +1842,18 @@ Item {
                   playerRow.width * (root.mediumWidth ? 0.34 : 0.26)))
               spacing: Style.space(9)
 
-              BorderSurface {
+              Artwork {
                 width: Math.min(parent.height, Style.space(root.mediumWidth ? 48 : 68))
                 height: width
                 anchors.verticalCenter: parent.verticalCenter
                 radius: root.areaRadius
-                Accessible.role: Accessible.Graphic
-                Accessible.name: Api.artworkAltText(
+                foreground: root.foreground
+                accent: root.accent
+                source: root.service ? root.service.artUrl : ""
+                sourceSize: 136
+                altText: Api.artworkAltText(
                   root.service ? root.service.title : "",
                   root.service ? root.service.artist : "")
-                Image {
-                  anchors.fill: parent
-                  anchors.margins: Style.space(2)
-                  source: root.service ? root.service.artUrl : ""
-                  fillMode: Image.PreserveAspectFit
-                  asynchronous: true
-                  visible: status === Image.Ready
-                  Accessible.ignored: true
-                }
               }
               Column {
                 width: Math.max(40, parent.width - parent.height - parent.spacing)
@@ -1984,6 +2039,16 @@ Item {
                 horizontalAlignment: Text.AlignHCenter
                 Accessible.role: Accessible.StaticText
                 Accessible.name: "Keyboard shortcuts. " + root.playerHintLine()
+              }
+              EqBar {
+                width: parent.width
+                visible: !root.compactHeight
+                height: visible ? implicitHeight : 0
+                service: root.service
+                foreground: root.foreground
+                accent: root.accent
+                areaRadius: root.areaRadius
+                compact: root.mediumWidth
               }
             }
 

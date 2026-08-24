@@ -490,6 +490,35 @@ Item {
     command("add_to_queue", { item: item }, "Added to queue")
   }
 
+  function reorderQueue(sourceIndex, destinationIndex) {
+    command("reorder_queue", {
+      source_index: Math.max(0, Math.floor(Number(sourceIndex) || 0)),
+      destination_index: Math.max(0, Math.floor(Number(destinationIndex) || 0))
+    })
+  }
+
+  readonly property var eqBands: backendState && backendState.eq
+    ? (backendState.eq.bands || []) : []
+  readonly property string eqPreset: backendState && backendState.eq
+    ? String(backendState.eq.preset || "Flat") : "Flat"
+  readonly property var eqLabels: backendState && backendState.eq
+    ? (backendState.eq.labels || []) : ["70", "180", "320", "600", "1k", "3k", "6k", "12k", "14k", "16k"]
+
+  function setEqBand(index, gain) {
+    command("set_eq_band", {
+      index: Math.max(0, Math.min(9, Math.floor(Number(index) || 0))),
+      gain: Math.max(-12, Math.min(12, Number(gain) || 0))
+    })
+  }
+
+  function setEqPreset(name) {
+    command("set_eq_preset", { name: String(name || "Flat") }, "EQ: " + name)
+  }
+
+  function cycleEqPreset() {
+    command("cycle_eq_preset", {}, "")
+  }
+
   function isSaved(item) {
     if (!item || item.type !== "track") return false
     if (item.liked === true) return true
